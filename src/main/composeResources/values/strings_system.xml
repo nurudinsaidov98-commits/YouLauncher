@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_notifications">Windows notifications</string>
+    <string name="settings_notifications">System notifications</string>
     <string name="settings_notifications_hint">When you are in another window: game crash, mod installation finished</string>
     <string name="settings_sounds">Interface sounds</string>
     <string name="settings_sounds_hint">Quiet short sounds on game start, success and error. Synthesized by the launcher</string>

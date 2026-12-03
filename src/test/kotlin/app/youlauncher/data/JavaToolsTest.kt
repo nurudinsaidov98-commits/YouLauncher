@@ -1,13 +1,20 @@
 package app.youlauncher.data
 
+import app.youlauncher.core.AppDirs
 import app.youlauncher.data.java.AdoptiumParsing
 import app.youlauncher.data.java.JavaChecks
+import app.youlauncher.data.java.JavaManager
 import app.youlauncher.data.java.installRuntimeLink
+import app.youlauncher.data.mojang.MojangApi
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class JavaToolsTest {
     @Test
@@ -28,6 +35,34 @@ class JavaToolsTest {
             Files.deleteIfExists(home.resolve("bin"))
             Files.deleteIfExists(home.resolve("actual"))
             Files.deleteIfExists(home)
+        }
+    }
+
+    @Test
+    fun `manual Java selection checks the actual executable and resolves a symlink`() {
+        val root = Files.createTempDirectory("java-picker")
+        val windows = File.separatorChar == '\\'
+        try {
+            val bin = Files.createDirectories(root.resolve("jdk/bin"))
+            val executable = Files.writeString(bin.resolve(if (windows) "java.exe" else "java"), "fixture")
+            executable.toFile().setExecutable(true)
+            Files.writeString(bin.parent.resolve("release"), "JAVA_VERSION=21.0.4")
+            val other = Files.writeString(bin.resolve("other"), "fixture")
+            other.toFile().setExecutable(true)
+            HttpClient(MockEngine { error("Java inspection does not use HTTP") }).use { http ->
+                val dirs = AppDirs(root)
+                val manager = JavaManager(MojangApi(http, dirs), dirs, downloaderFactory = { error("No downloads expected") })
+                assertEquals(21, manager.inspect(executable)?.major)
+                assertNull(manager.inspect(other))
+                assertNull(manager.inspect(bin.resolve("missing")))
+                if (!windows) {
+                    val link = Files.createSymbolicLink(root.resolve("system-java"), executable)
+                    assertEquals(bin.parent.toRealPath(), manager.inspect(link)?.home)
+                    assertEquals(link, manager.inspect(link)?.executable)
+                }
+            }
+        } finally {
+            root.toFile().deleteRecursively()
         }
     }
 

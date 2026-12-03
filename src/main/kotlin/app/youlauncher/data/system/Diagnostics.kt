@@ -22,7 +22,7 @@ import kotlin.io.path.readText
 /**
  * Отчёт для диагностики одним zip: система, настройки без путей и секретов, экземпляры,
  * журнал лаунчера и последние отчёты о сбоях. Все тексты проходят через маскировку токенов и паролей,
- * имя пользователя Windows в путях заменяется на «user».
+ * пути к домашней папке скрываются.
  */
 class Diagnostics(private val dirs: AppDirs, private val version: String) {
     fun systemText(): String = buildString {
@@ -40,11 +40,27 @@ class Diagnostics(private val dirs: AppDirs, private val version: String) {
         "${i.name} | ${i.gameVersion} | ${i.loader.title} ${i.loaderVersion.orEmpty()} | Java: ${if (i.java.javaPath != null) "своя" else "авто"} | память ${i.java.maxMemoryMb ?: "общая"} | запусков ${i.launches}"
     }
 
-    /** Имя пользователя Windows в путях заменяется, чтобы отчёт можно было отправить без личных данных. */
     fun anonymize(text: String): String {
         val user = System.getProperty("user.name").orEmpty()
-        val masked = maskSecrets(text)
-        return if (user.length < 2) masked else masked.replace("\\Users\\$user", "\\Users\\user").replace("/Users/$user", "/Users/user")
+        val userHome = System.getProperty("user.home").orEmpty().trimEnd('/', '\\')
+        val paths = buildSet {
+            if (userHome.isNotBlank()) {
+                add(userHome)
+                add(userHome.replace('\\', '/'))
+                add(userHome.replace("\\", "\\\\"))
+            }
+            if (user.isNotBlank()) {
+                add("/home/$user")
+                add("/Users/$user")
+                add("\\Users\\$user")
+                add("\\\\Users\\\\$user")
+            }
+        }
+        val options = if (java.io.File.separatorChar == '\\') setOf(RegexOption.IGNORE_CASE) else emptySet()
+        return paths.sortedByDescending(String::length).fold(maskSecrets(text)) { masked, path ->
+            val homePath = Regex(Regex.escape(path) + """(?=$|[/\\\s"'\])},;])""", options)
+            masked.replace(homePath, "[home]")
+        }
     }
 
     suspend fun write(target: Path, settings: LauncherSettings, instances: List<Instance>, log: List<LogLine>): Path = withContext(Dispatchers.IO) {

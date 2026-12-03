@@ -11,7 +11,7 @@
     <string name="ms_code_copied">Код скопирован</string>
     <string name="ms_open">Открыть microsoft.com/link</string>
     <string name="ms_waiting">Ждём подтверждения в браузере…</string>
-    <string name="ms_note">Пароль вводится только на сайте Microsoft, лаунчер его не видит. Сессия хранится в диспетчере учётных данных Windows.</string>
+    <string name="ms_note">Пароль вводится только на сайте Microsoft, лаунчер его не видит. Сессия хранится в системном хранилище учётных данных.</string>
     <string name="ms_retry">Попробовать снова</string>
     <string name="ms_error_declined">Вход отменён в окне Microsoft.</string>
     <string name="ms_error_expired">Код устарел. Нажмите «Попробовать снова», чтобы получить новый.</string>

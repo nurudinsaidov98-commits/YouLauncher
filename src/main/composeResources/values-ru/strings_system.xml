@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_notifications">Уведомления Windows</string>
+    <string name="settings_notifications">Системные уведомления</string>
     <string name="settings_notifications_hint">Когда вы в другом окне: сбой игры, окончание установки модов</string>
     <string name="settings_sounds">Звуки интерфейса</string>
     <string name="settings_sounds_hint">Тихие короткие звуки при запуске игры, успехе и ошибке. Синтезируются лаунчером</string>

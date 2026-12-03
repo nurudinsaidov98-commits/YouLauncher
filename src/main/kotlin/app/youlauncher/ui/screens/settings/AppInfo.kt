@@ -25,6 +25,7 @@ object AppInfo {
         val text = AppInfo::class.java.getResourceAsStream("/NOTICE.txt")?.use { it.readBytes().decodeToString() } ?: return
         val file = Files.createTempFile("youlauncher-notice", ".txt")
         Files.writeString(file, text)
-        runCatching { java.awt.Desktop.getDesktop().open(file.toFile()) }.onFailure { Platform.openFolder(file.parent) }
+        file.toFile().deleteOnExit()
+        if (!Platform.openFile(file)) Platform.openFolder(file.parent)
     }
 }

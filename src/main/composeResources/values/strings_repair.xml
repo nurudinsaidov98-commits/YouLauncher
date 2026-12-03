@@ -5,7 +5,7 @@
     <string name="repair_done">Instance checked. Mods re-downloaded: %1$d</string>
     <string name="repair_failed">Repair failed: %1$s</string>
     <string name="diag_title">Diagnostics</string>
-    <string name="diag_body">A report for the author: system, settings, instances and logs. Tokens, passwords and your Windows user name are not included.</string>
+    <string name="diag_body">A report for the author: system, settings, instances and logs. The report masks tokens, passwords and paths to your home directory.</string>
     <string name="diag_save">Save report</string>
     <string name="diag_saved">Report saved: %1$s</string>
     <string name="report_issue">Report a bug</string>

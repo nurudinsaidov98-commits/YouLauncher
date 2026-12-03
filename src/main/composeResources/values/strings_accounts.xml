@@ -9,7 +9,7 @@
     <string name="accounts_uuid_copied">UUID copied</string>
     <string name="accounts_remove">Remove account</string>
     <string name="accounts_remove_title">Remove “%1$s”?</string>
-    <string name="accounts_remove_body">The account will be removed from YouLauncher. For Ely.by the session is closed and the token is deleted from Windows Credential Manager.</string>
+    <string name="accounts_remove_body">The account will be removed from YouLauncher. For Ely.by the session is closed and the token is deleted from the system credential store.</string>
     <string name="accounts_reauth">Sign in again</string>
     <string name="accounts_refresh">Check session</string>
     <string name="accounts_session_ok">Ely.by session for %1$s is valid</string>

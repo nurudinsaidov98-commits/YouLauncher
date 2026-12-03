@@ -134,7 +134,10 @@ tasks.register<JavaExec>("verifyLaunch") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass = "app.youlauncher.tools.VerifyLaunchKt"
     args(listOf(root.file((project.findProperty("report") as String?) ?: "docs/verification.md").asFile.absolutePath) + ((project.findProperty("versions") as String?)?.split(',') ?: emptyList()))
-    systemProperty("youlauncher.home", (System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir")) + "/YouLauncher-verify")
+    val verifyHome = providers.gradleProperty("verifyHome").orNull
+        ?: (System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir")) + "/YouLauncher-verify"
+    systemProperty("youlauncher.home", verifyHome)
+    providers.gradleProperty("verifyTimeoutMinutes").orNull?.let { systemProperty("youlauncher.verifyTimeoutMinutes", it) }
 }
 
 tasks.register<JavaExec>("verifyLinuxSecret") {

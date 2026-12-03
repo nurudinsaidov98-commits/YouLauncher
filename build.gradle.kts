@@ -136,6 +136,9 @@ val stagePackaging by tasks.registering(Copy::class) {
 
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
     dependsOn(stagePackaging)
+    if (targetFormat == TargetFormat.Deb) {
+        freeArgs.addAll("--linux-package-deps", "libsecret-1-0, xdg-utils, libgl1, libasound2t64 | libasound2")
+    }
 }
 
 // Образ рантайма не кладём в кэш сборки: восстановленная из кэша пустая папка ломала упаковку.
@@ -193,7 +196,8 @@ compose.desktop {
                 iconFile = layout.buildDirectory.file("packaging/youlauncher.png").get().asFile
                 packageName = "youlauncher"
                 shortcut = true
-                appCategory = "Game"
+                appCategory = "games"
+                menuGroup = "Game"
                 debPackageVersion = releaseVersion.replaceFirst('-', '~')
             }
             windows {

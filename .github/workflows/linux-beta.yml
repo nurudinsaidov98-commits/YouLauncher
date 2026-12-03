@@ -8,12 +8,17 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   ubuntu:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       LIBGL_ALWAYS_SOFTWARE: "1"
+      ALSOFT_DRIVERS: "null"
       YOULAUNCHER_UPDATE_REPO: ${{ github.repository }}
       YOULAUNCHER_MS_CLIENT_ID: ${{ vars.YOULAUNCHER_MS_CLIENT_ID || secrets.YOULAUNCHER_MS_CLIENT_ID }}
     steps:
@@ -26,48 +31,94 @@ jobs:
       - name: Install Linux build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot dpkg-dev xvfb xauth xdg-utils libgl1-mesa-dri libsecret-1-0 gnome-keyring dbus
+          sudo apt-get install -y fakeroot dpkg-dev desktop-file-utils xvfb xauth libgl1-mesa-dri gnome-keyring dbus libglib2.0-bin
       - name: Tests and Debian package
         run: xvfb-run -a ./gradlew test packageDeb --no-daemon
-      - name: Verify the packaged launcher
+      - name: Install, start and remove the Debian package
         run: |
+          shopt -s nullglob
           packages=(build/compose/binaries/main/deb/*.deb)
           test "${#packages[@]}" -eq 1
           package="${packages[0]}"
-          test "$(dpkg-deb -f "$package" Architecture)" = amd64
-          version="$(dpkg-deb -f "$package" Version)"
-          version="${version%-1}"
-          version="${version/\~/-}"
           mkdir -p build/linux-artifacts
-          cp "$package" "build/linux-artifacts/YouLauncher-$version-linux-amd64.deb"
-          app_image="$(mktemp -d)"
-          dpkg-deb -x "$package" "$app_image"
-          launcher="$(find "$app_image" -type f -path '*/bin/YouLauncher' -print -quit)"
+          dpkg-deb --info "$package" | tee build/linux-artifacts/debian-package.txt
+          test "$(dpkg-deb -f "$package" Package)" = youlauncher
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          depends="$(dpkg-deb -f "$package" Depends)"
+          [[ "$depends" == *libsecret-1-0* && "$depends" == *xdg-utils* && "$depends" == *libgl1* ]]
+          version="$(dpkg-deb -f "$package" Version)"
+          dpkg --validate-version "$version"
+          version="${version%-1}"
+          if [[ "$version" == *~* ]]; then
+            dpkg --compare-versions "$version" lt "${version%%~*}"
+          fi
+          version="${version/\~/-}"
+          asset="YouLauncher-$version-linux-amd64.deb"
+          cp "$package" "build/linux-artifacts/$asset"
+          (cd build/linux-artifacts && sha256sum "$asset" > "$asset.sha256")
+
+          sudo apt-get install -y --no-install-recommends "$PWD/$package"
+          trap 'sudo apt-get remove -y youlauncher' EXIT
+          installed="$(dpkg-query -L youlauncher)"
+          launcher="$(awk '/\/bin\/YouLauncher$/ { print }' <<< "$installed")"
+          desktop="$(awk '/\.desktop$/ { print }' <<< "$installed")"
           test -x "$launcher"
-          export JAVA_TOOL_OPTIONS="-Dyoulauncher.home=$RUNNER_TEMP/youlauncher-ui -Dyoulauncher.demo=true -Dyoulauncher.benchNavigation=$RUNNER_TEMP/youlauncher-ui.txt"
-          timeout 120s xvfb-run -a "$launcher"
-          test -s "$RUNNER_TEMP/youlauncher-ui.txt"
+          test -f "$desktop"
+          desktop-file-validate "$desktop"
+
+          export XDG_DATA_HOME="$RUNNER_TEMP/ЮЛ Data"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/ЮЛ Cache"
+          export JAVA_TOOL_OPTIONS="-Dyoulauncher.demo=true -Dyoulauncher.benchNavigation=$RUNNER_TEMP/youlauncher-ui.txt"
+          timeout 120s xvfb-run -a "$launcher" 2>&1 | tee build/linux-artifacts/launcher-smoke.log
+          cp "$RUNNER_TEMP/youlauncher-ui.txt" build/linux-artifacts/navigation-smoke.txt
+          test -s build/linux-artifacts/navigation-smoke.txt
+          test -d "$XDG_DATA_HOME/youlauncher/instances"
+          test -d "$XDG_CACHE_HOME/youlauncher"
+          touch "$XDG_DATA_HOME/youlauncher/keep-on-uninstall"
+          sudo apt-get remove -y youlauncher
+          trap - EXIT
+          test ! -e "$launcher"
+          test -f "$XDG_DATA_HOME/youlauncher/keep-on-uninstall"
       - name: Verify Secret Service across launcher processes
         run: |
-          dbus-run-session -- bash -euo pipefail -c '
-            export XDG_DATA_HOME="$RUNNER_TEMP/youlauncher-keyring-data"
-            export XDG_RUNTIME_DIR="$(mktemp -d)"
-            mkdir -p "$XDG_DATA_HOME"
-            printf "%s" "ci-test-keyring" | gnome-keyring-daemon --unlock --components=secrets
-            for phase in write update delete read; do
-              ./gradlew :tools:verifyLinuxSecret --no-daemon -PsecretPhase="$phase"
-            done
-          '
+          dbus-run-session -- bash -euo pipefail <<'KEYRING'
+          export XDG_DATA_HOME="$RUNNER_TEMP/youlauncher-keyring-data"
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          mkdir -p "$XDG_DATA_HOME"
+          unlock_keyring() {
+            printf '%s' 'ci-test-keyring' | gnome-keyring-daemon --unlock --components=secrets
+          }
+          verify_keyring() {
+            ./gradlew :tools:verifyLinuxSecret --no-daemon -PsecretPhase="$1"
+          }
+          call_secret_service() {
+            gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets \
+              --method "org.freedesktop.Secret.Service.$1" "$2"
+          }
+          unlock_keyring
+          verify_keyring write
+          verify_keyring update
+          collection="$(call_secret_service ReadAlias default | cut -d"'" -f2)"
+          [[ "$collection" == /org/freedesktop/secrets/collection/* ]]
+          call_secret_service Lock "['$collection']"
+          verify_keyring locked
+          unlock_keyring
+          verify_keyring delete
+          verify_keyring read
+          KEYRING
       - name: Launch Vanilla and Fabric with Sodium
         run: |
           xvfb-run -a ./gradlew :tools:verifyLaunch --no-daemon \
-            -Pversions=latest,fabric:1.21.1+sodium -Preport=build/linux-artifacts/minecraft-smoke.md
+            -Pversions=latest,fabric:1.21.1+sodium -Preport=build/linux-artifacts/minecraft-smoke.md \
+            -PverifyHome="$RUNNER_TEMP/YouLauncher-verify" -PverifyTimeoutMinutes=12
       - name: Upload beta package
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: YouLauncher-linux-amd64
-          path: build/linux-artifacts/*.deb
+          path: |
+            build/linux-artifacts/*.deb
+            build/linux-artifacts/*.deb.sha256
           if-no-files-found: error
       - name: Upload verification logs
         if: always()
@@ -76,4 +127,6 @@ jobs:
           name: linux-verification
           path: |
             build/reports/tests
-            build/linux-artifacts/minecraft-smoke.md
+            build/linux-artifacts/*.txt
+            build/linux-artifacts/*.log
+            build/linux-artifacts/*.md

@@ -11,7 +11,7 @@
     <string name="ms_code_copied">Code copied</string>
     <string name="ms_open">Open microsoft.com/link</string>
     <string name="ms_waiting">Waiting for confirmation in the browser…</string>
-    <string name="ms_note">You enter your password only on the Microsoft website; the launcher never sees it. The session is kept in Windows Credential Manager.</string>
+    <string name="ms_note">You enter your password only on the Microsoft website; the launcher never sees it. The session is kept in the system credential store.</string>
     <string name="ms_retry">Try again</string>
     <string name="ms_error_declined">Sign-in was cancelled in the Microsoft window.</string>
     <string name="ms_error_expired">The code has expired. Press “Try again” to get a new one.</string>

@@ -12,26 +12,29 @@ import java.nio.file.Path
 object Platform {
     fun openFolder(path: Path): Boolean = runCatching {
         Files.createDirectories(path)
-        if (System.getProperty("os.name").startsWith("Windows")) {
+        if (RuleEnv.currentOsName() == "windows") {
             ProcessBuilder("explorer.exe", path.toAbsolutePath().toString()).start()
-        } else {
-            if (!runCatching { Desktop.getDesktop().open(path.toFile()) }.isSuccess) {
-                if (RuleEnv.currentOsName() != "linux") return false
-                ProcessBuilder("xdg-open", path.toAbsolutePath().toString()).start()
-            }
-        }
-        true
+            true
+        } else openFile(path)
+    }.getOrDefault(false)
+
+    fun openFile(path: Path): Boolean = runCatching {
+        if (!Files.exists(path)) return false
+        runCatching { Desktop.getDesktop().open(path.toFile()) }.isSuccess || openWithXdg(path.toAbsolutePath().toString())
     }.getOrDefault(false)
 
     fun openUrl(url: String): Boolean = runCatching {
         require(url.startsWith("https://") || url.startsWith("http://"))
         val uri = URI(url)
-        if (!runCatching { Desktop.getDesktop().browse(uri) }.isSuccess) {
-            if (RuleEnv.currentOsName() != "linux") return false
-            ProcessBuilder("xdg-open", uri.toASCIIString()).start()
-        }
-        true
+        runCatching { Desktop.getDesktop().browse(uri) }.isSuccess || openWithXdg(uri.toASCIIString())
     }.getOrDefault(false)
+
+    private fun openWithXdg(target: String): Boolean {
+        if (RuleEnv.currentOsName() != "linux") return false
+        ProcessBuilder("xdg-open", target).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start().outputStream.close()
+        return true
+    }
 
     fun copy(text: String) {
         runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }

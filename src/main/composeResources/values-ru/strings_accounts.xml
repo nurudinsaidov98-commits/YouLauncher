@@ -9,7 +9,7 @@
     <string name="accounts_uuid_copied">UUID скопирован</string>
     <string name="accounts_remove">Удалить аккаунт</string>
     <string name="accounts_remove_title">Удалить «%1$s»?</string>
-    <string name="accounts_remove_body">Аккаунт будет удалён из YouLauncher. Для Ely.by сессия закрывается, а токен удаляется из диспетчера учётных данных Windows.</string>
+    <string name="accounts_remove_body">Аккаунт будет удалён из YouLauncher. Для Ely.by сессия закрывается, а токен удаляется из системного хранилища учётных данных.</string>
     <string name="accounts_reauth">Войти заново</string>
     <string name="accounts_refresh">Проверить сессию</string>
     <string name="accounts_session_ok">Сессия Ely.by для %1$s действует</string>

@@ -1,5 +1,6 @@
 package app.youlauncher.tools
 
+import app.youlauncher.core.secure.SecretStoreUnavailableException
 import app.youlauncher.data.secure.LinuxSecretStore
 import java.nio.file.Path
 
@@ -18,6 +19,10 @@ fun main(args: Array<String>) {
             check(store.read(key) == initial)
             check(LinuxSecretStore(root.resolveSibling("other-profile")).read(key) == null)
             store.write(key, updated)
+        }
+        "locked" -> {
+            val result = runCatching { store.read(key) }
+            check(result.exceptionOrNull() is SecretStoreUnavailableException) { "A locked keyring must report an error" }
         }
         "delete" -> {
             check(store.read(key) == updated)
