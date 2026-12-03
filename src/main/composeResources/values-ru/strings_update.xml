@@ -16,4 +16,5 @@
     <string name="update_ready">Версия %1$s скачана и проверена. YouLauncher закроется, обновится и запустится снова.</string>
     <string name="update_install">Обновить и перезапустить</string>
     <string name="update_failed">Не удалось: %1$s</string>
+    <string name="update_release_page">Открыть страницу релиза</string>
 </resources>

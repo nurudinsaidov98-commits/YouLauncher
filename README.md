@@ -35,6 +35,14 @@
 
 ---
 
+## Linux beta
+
+The AMD64 package targets Ubuntu 24.04 and is built by the **Linux beta** GitHub Actions workflow. Download the `YouLauncher-linux-amd64` artifact from a successful run and extract the `.deb`. Install it with `sudo apt install libsecret-1-0 ./YouLauncher-<version>-linux-amd64.deb` using the downloaded filename. Launch **YouLauncher** from the app menu. A desktop Secret Service provider, such as GNOME Keyring, is needed for saved online accounts. Microsoft sign-in also requires a configured Microsoft client ID.
+
+Данные хранятся в `$XDG_DATA_HOME/youlauncher` (обычно `~/.local/share/youlauncher`), кэш в `$XDG_CACHE_HOME/youlauncher` (обычно `~/.cache/youlauncher`). Пакет для Ubuntu 24.04 amd64 собирается в GitHub Actions. Для профилей Microsoft и Ely.by нужна разблокированная системная связка ключей. Для бета-обновлений выберите канал **Бета**. Пакеты из GitHub Releases устанавливаются через менеджер пакетов.
+
+Build on Ubuntu with JDK 21, `fakeroot` and `dpkg-dev` using `./gradlew packageDeb`. This beta covers Minecraft Java, including Vanilla and Fabric. Horizon, Discord activity and the one-click Temurin installer are currently available on Windows.
+
 ## 🌍 English
 
 ### A launcher that feels like a modern Android app

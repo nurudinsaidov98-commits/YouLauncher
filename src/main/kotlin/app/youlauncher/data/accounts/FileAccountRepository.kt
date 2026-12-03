@@ -11,7 +11,9 @@ import app.youlauncher.core.repo.AuthResult
 import app.youlauncher.core.repo.MicrosoftDeviceCode
 import app.youlauncher.core.repo.ReauthRequiredException
 import app.youlauncher.core.secure.SecretStore
+import app.youlauncher.core.secure.SecretStoreUnavailableException
 import app.youlauncher.core.writeJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +23,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import java.io.IOException
 import java.nio.file.Path
 import java.util.UUID
 
@@ -34,7 +38,7 @@ fun dashedUuid(raw: String): String =
 
 /**
  * Аккаунты: список без секретов в accounts.json, токены Ely.by и Microsoft только в хранилище секретов
- * (диспетчер учётных данных Windows) под именами ely-session:<id> и ms-session:<id>. Пароль нигде не хранится.
+ * под именами ely-session:<id> и ms-session:<id>. Пароль нигде не хранится.
  */
 class FileAccountRepository(
     private val file: Path,
@@ -57,16 +61,19 @@ class FileAccountRepository(
 
     private fun secretName(id: String) = "ely-session:$id"
 
-    private fun readSession(id: String): ElySession? = runCatching {
-        secrets.read(secretName(id))?.let { YouLauncherJson.decodeFromString(ElySession.serializer(), it) }
-    }.getOrNull()
+    private suspend fun readSession(id: String): ElySession? {
+        val secret = withContext(Dispatchers.IO) { secrets.read(secretName(id)) } ?: return null
+        return runCatching { YouLauncherJson.decodeFromString(ElySession.serializer(), secret) }.getOrNull()
+    }
 
-    private fun writeSession(id: String, s: ElySession) = secrets.write(secretName(id), YouLauncherJson.encodeToString(ElySession.serializer(), s))
+    private suspend fun writeSession(id: String, s: ElySession) = withContext(Dispatchers.IO) {
+        secrets.write(secretName(id), YouLauncherJson.encodeToString(ElySession.serializer(), s))
+    }
 
     /** Один clientToken на установку лаунчера, как требует Yggdrasil. */
     private val clientToken: String by lazy {
-        runCatching { secrets.read(CLIENT_TOKEN) }.getOrNull() ?: UUID.randomUUID().toString().replace("-", "").also { t ->
-            runCatching { secrets.write(CLIENT_TOKEN, t) }
+        secrets.read(CLIENT_TOKEN) ?: UUID.randomUUID().toString().replace("-", "").also { t ->
+            secrets.write(CLIENT_TOKEN, t)
         }
     }
 
@@ -85,9 +92,11 @@ class FileAccountRepository(
 
     override suspend fun loginElyBy(login: String, password: String, totp: String?): AuthResult {
         val session = try {
-            ely.authenticate(login, password, clientToken, totp)
+            ely.authenticate(login, password, withContext(Dispatchers.IO) { clientToken }, totp)
         } catch (e: ElyAuthException.TwoFactorRequired) {
             return AuthResult.TwoFactorRequired
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ElyAuthException.InvalidCredentials) {
             return AuthResult.InvalidCredentials(e.message.orEmpty())
         } catch (e: Exception) {
@@ -142,6 +151,10 @@ class FileAccountRepository(
         } catch (e: ElyAuthException.InvalidToken) {
             markReauth(id, true)
             false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecretStoreUnavailableException) {
+            throw e
         } catch (e: Exception) {
             true
         }
@@ -154,7 +167,13 @@ class FileAccountRepository(
     /** Фоновое обновление всех сессий Ely.by при старте лаунчера. */
     fun refreshAllInBackground() {
         scope.launch(Dispatchers.IO) {
-            state.value.filter { it.type != AccountType.Offline }.forEach { refresh(it.id) }
+            state.value.filter { it.type != AccountType.Offline }.forEach {
+                try {
+                    refresh(it.id)
+                } catch (_: IOException) {
+                    // Закрытое хранилище не делает сохранённую сессию просроченной.
+                }
+            }
         }
     }
 
@@ -162,10 +181,11 @@ class FileAccountRepository(
     override suspend fun remove(id: String) {
         val acc = state.value.firstOrNull { it.id == id } ?: return
         if (acc.type == AccountType.ElyBy) {
-            readSession(id)?.let { s -> runCatching { ely.invalidate(s.accessToken, s.clientToken) } }
-            runCatching { secrets.delete(secretName(id)) }
+            val session = readSession(id)
+            withContext(Dispatchers.IO) { secrets.delete(secretName(id)) }
+            session?.let { s -> runCatching { ely.invalidate(s.accessToken, s.clientToken) } }
         }
-        if (acc.type == AccountType.Microsoft) runCatching { secrets.delete(msSecretName(id)) }
+        if (acc.type == AccountType.Microsoft) withContext(Dispatchers.IO) { secrets.delete(msSecretName(id)) }
         mutex.withLock {
             state.update { list -> list.filterNot { it.id == id } }
             if (active.value == id) active.value = state.value.firstOrNull()?.id
@@ -197,12 +217,14 @@ class FileAccountRepository(
     // Microsoft: сессия Minecraft и токен обновления Microsoft лежат только в хранилище секретов.
     private fun msSecretName(id: String) = "ms-session:$id"
 
-    private fun readMicrosoft(id: String): MicrosoftSession? = runCatching {
-        secrets.read(msSecretName(id))?.let { YouLauncherJson.decodeFromString(MicrosoftSession.serializer(), it) }
-    }.getOrNull()
+    private suspend fun readMicrosoft(id: String): MicrosoftSession? {
+        val secret = withContext(Dispatchers.IO) { secrets.read(msSecretName(id)) } ?: return null
+        return runCatching { YouLauncherJson.decodeFromString(MicrosoftSession.serializer(), secret) }.getOrNull()
+    }
 
-    private fun writeMicrosoft(id: String, s: MicrosoftSession) =
+    private suspend fun writeMicrosoft(id: String, s: MicrosoftSession) = withContext(Dispatchers.IO) {
         secrets.write(msSecretName(id), YouLauncherJson.encodeToString(MicrosoftSession.serializer(), s))
+    }
 
     override val microsoftAvailable: Boolean get() = microsoft != null
 
@@ -247,6 +269,10 @@ class FileAccountRepository(
         } catch (e: MicrosoftAuthException.InvalidGrant) {
             markReauth(acc.id, true)
             false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecretStoreUnavailableException) {
+            throw e
         } catch (e: Exception) {
             true
         }

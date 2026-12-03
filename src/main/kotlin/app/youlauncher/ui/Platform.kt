@@ -1,5 +1,6 @@
 package app.youlauncher.ui
 
+import app.youlauncher.core.mojang.RuleEnv
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -14,14 +15,21 @@ object Platform {
         if (System.getProperty("os.name").startsWith("Windows")) {
             ProcessBuilder("explorer.exe", path.toAbsolutePath().toString()).start()
         } else {
-            Desktop.getDesktop().open(path.toFile())
+            if (!runCatching { Desktop.getDesktop().open(path.toFile()) }.isSuccess) {
+                if (RuleEnv.currentOsName() != "linux") return false
+                ProcessBuilder("xdg-open", path.toAbsolutePath().toString()).start()
+            }
         }
         true
     }.getOrDefault(false)
 
     fun openUrl(url: String): Boolean = runCatching {
         require(url.startsWith("https://") || url.startsWith("http://"))
-        Desktop.getDesktop().browse(URI(url))
+        val uri = URI(url)
+        if (!runCatching { Desktop.getDesktop().browse(uri) }.isSuccess) {
+            if (RuleEnv.currentOsName() != "linux") return false
+            ProcessBuilder("xdg-open", uri.toASCIIString()).start()
+        }
         true
     }.getOrDefault(false)
 

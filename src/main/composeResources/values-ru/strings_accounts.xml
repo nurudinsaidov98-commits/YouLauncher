@@ -43,4 +43,5 @@
     <string name="ely_signed_in">Вы вошли как %1$s</string>
     <string name="offline_added">Аккаунт «%1$s» добавлен</string>
     <string name="account_removed">Аккаунт «%1$s» удалён</string>
+    <string name="accounts_store_error">Не удалось открыть хранилище аккаунтов: %1$s</string>
 </resources>

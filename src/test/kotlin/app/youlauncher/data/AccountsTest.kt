@@ -7,6 +7,8 @@ import app.youlauncher.core.model.AccountType
 import app.youlauncher.core.repo.AuthResult
 import app.youlauncher.core.repo.ReauthRequiredException
 import app.youlauncher.core.secure.InMemorySecretStore
+import app.youlauncher.core.secure.SecretStore
+import app.youlauncher.core.secure.SecretStoreUnavailableException
 import app.youlauncher.data.accounts.AuthlibInjector
 import app.youlauncher.data.accounts.ElyAuthException
 import app.youlauncher.data.accounts.ElyByClient
@@ -143,7 +145,7 @@ class ElyByClientTest {
 }
 
 class AccountRepositoryTest {
-    private fun repo(ely: FakeEly, secrets: InMemorySecretStore = InMemorySecretStore(), dir: java.nio.file.Path = Files.createTempDirectory("acc")) =
+    private fun repo(ely: FakeEly, secrets: SecretStore = InMemorySecretStore(), dir: java.nio.file.Path = Files.createTempDirectory("acc")) =
         FileAccountRepository(dir.resolve("accounts.json"), secrets, ely.client, CoroutineScope(Dispatchers.Unconfined))
 
     @Test
@@ -206,6 +208,20 @@ class AccountRepositoryTest {
         val s = offline.session(nick.id)
         assertEquals(AccountType.Offline, s.type)
         assertEquals(32, s.accessToken.length)
+    }
+
+    @Test
+    fun `an unavailable keyring leaves the account signed in`() = runBlocking<Unit> {
+        val ely = FakeEly()
+        val dir = Files.createTempDirectory("acc")
+        val acc = assertIs<AuthResult.Success>(repo(ely, dir = dir).loginElyBy("erick", "secret")).account
+        val locked = object : SecretStore by InMemorySecretStore() {
+            override fun read(name: String): String? = throw SecretStoreUnavailableException("locked")
+        }
+        val repo = repo(ely, locked, dir)
+        assertFailsWith<SecretStoreUnavailableException> { repo.refresh(acc.id) }
+        assertFailsWith<SecretStoreUnavailableException> { repo.session(acc.id) }
+        assertFalse(repo.accounts.value.single().needsReauth)
     }
 
     @Test

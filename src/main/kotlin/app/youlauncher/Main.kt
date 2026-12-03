@@ -43,6 +43,7 @@ fun main(args: Array<String>) {
     val launchArgs = app.youlauncher.ui.navigation.LaunchArgs.parse(args)
     // Установщик и удаление (YouLauncher-Setup.exe, «Приложения» Windows): отдельное окно, данные лаунчера не создаются.
     if (launchArgs.setup || launchArgs.uninstall) {
+        if (!app.youlauncher.data.secure.WindowsCredentialStore.isSupported()) return
         val appDir = app.youlauncher.core.AppDirs.appDirectory() ?: return
         // Шрифт из файла и здесь: загрузка через ресурсы (12 копий по 3,9 МБ) задерживала окно установщика на секунды.
         app.youlauncher.ui.theme.FontFiles.init(java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "YouLauncherSetupFonts"))

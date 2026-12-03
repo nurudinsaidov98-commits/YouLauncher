@@ -435,11 +435,12 @@ private fun VersionStep(model: WizardModel, versions: List<GameVersion>?, onChan
 
 @Composable
 private fun LoaderStep(model: WizardModel, loaderVersions: List<LoaderVersion>?, onChange: (WizardModel) -> Unit) {
+    val graph = LocalAppGraph.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StepTitle(Res.string.wizard_loader_title, Res.string.wizard_loader_hint)
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            LoaderType.entries.forEach { l ->
+            LoaderType.entries.filter { it != LoaderType.Horizon || graph.windows }.forEach { l ->
                 val selected = model.loader == l
                 Surface(
                     onClick = { onChange(model.withLoader(l)) },

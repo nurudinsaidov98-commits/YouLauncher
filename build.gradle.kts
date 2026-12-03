@@ -9,9 +9,13 @@ plugins {
     id("org.jetbrains.compose") version "1.12.2"
 }
 
+val buildOs = System.getProperty("os.name").lowercase()
+val buildingOnLinux = buildOs.startsWith("linux")
+val buildingOnWindows = buildOs.startsWith("windows")
+
 group = "app.youlauncher"
 // Версию релиза можно передать из тега: -PappVersion=v1.2.0 (так делает GitHub Actions).
-version = (findProperty("appVersion") as String?)?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "1.3.0"
+version = (findProperty("appVersion") as String?)?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: if (buildingOnLinux) "1.3.1-beta.1" else "1.3.0"
 
 // Каталог сборки при не-ASCII пути проекта переносится в settings.gradle.kts (см. комментарий там).
 
@@ -121,7 +125,11 @@ compose.resources {
 
 // Иконка и лицензия копируются в каталог сборки, чтобы путь к ним в @argfile jpackage был ASCII.
 val stagePackaging by tasks.registering(Copy::class) {
-    from(layout.projectDirectory.file("packaging/youlauncher.ico"), layout.projectDirectory.file("NOTICE"))
+    from(
+        layout.projectDirectory.file("packaging/youlauncher.ico"),
+        layout.projectDirectory.file("packaging/youlauncher.png"),
+        layout.projectDirectory.file("NOTICE"),
+    )
     into(layout.buildDirectory.dir("packaging"))
     rename("NOTICE", "NOTICE.txt")
 }
@@ -152,14 +160,18 @@ compose.desktop {
             "-XX:MetaspaceSize=128m", "-XX:ReservedCodeCacheSize=128m",
             // Без -Xshare:auto (оно и так по умолчанию): иначе оно перебило бы -Xshare:dump при сборке архива.
             // Прямой слэш: jpackage читает опции из файла аргументов, где обратный слэш экранирует символ.
-            "-XX:SharedArchiveFile=\$APPDIR/youlauncher.jsa", "-Xlog:cds=off", "-Xlog:cds+dynamic=off",
             "-Dskiko.gpu.resourceCacheLimit=100663296",
         )
+        if (buildingOnWindows) {
+            jvmArgs += listOf("-XX:SharedArchiveFile=\$APPDIR/youlauncher.jsa", "-Xlog:cds=off", "-Xlog:cds+dynamic=off")
+        }
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            if (buildingOnLinux) targetFormats(TargetFormat.Deb)
+            if (buildingOnWindows) targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "YouLauncher"
             // Установщики Windows принимают только числовую версию, суффикс пре-релиза (-beta.1) отбрасывается.
-            packageVersion = project.version.toString().substringBefore('-')
+            val releaseVersion = project.version.toString()
+            packageVersion = releaseVersion.substringBefore('-')
             // Только ASCII: эти строки уходят в @argfile jpackage.
             description = "YouLauncher - unofficial Minecraft Java Edition launcher"
             vendor = "YouLauncher"
@@ -171,11 +183,19 @@ compose.desktop {
             // русская локаль, кодировки, сертификаты Windows, zip-файловая система, специальные возможности.
             modules(
                 "java.instrument", "java.naming", "java.net.http", "jdk.management", "jdk.unsupported",
-                "jdk.naming.dns", "jdk.localedata", "jdk.charsets", "jdk.crypto.ec", "jdk.crypto.mscapi",
+                "jdk.naming.dns", "jdk.localedata", "jdk.charsets", "jdk.crypto.ec",
                 "jdk.zipfs", "jdk.accessibility",
                 // Чтение записи JFR после игры: статистика нагрузки модов.
                 "jdk.jfr",
             )
+            if (buildingOnWindows) modules("jdk.crypto.mscapi")
+            linux {
+                iconFile = layout.buildDirectory.file("packaging/youlauncher.png").get().asFile
+                packageName = "youlauncher"
+                shortcut = true
+                appCategory = "Game"
+                debPackageVersion = releaseVersion.replaceFirst('-', '~')
+            }
             windows {
                 iconFile = layout.buildDirectory.file("packaging/youlauncher.ico").get().asFile
                 shortcut = true
@@ -201,7 +221,7 @@ val cdsClassList by tasks.registering {
     group = "distribution"
     description = "Готовит список классов для кэша классов Java (AppCDS) тренировочным запуском программы"
     dependsOn("createDistributable")
-    onlyIf { !project.hasProperty("noCds") && System.getProperty("os.name").startsWith("Windows") }
+    onlyIf { !project.hasProperty("noCds") && buildingOnWindows }
     val dist = layout.buildDirectory.dir("compose/binaries/main/app/YouLauncher")
     doLast {
         val dir = dist.get().asFile

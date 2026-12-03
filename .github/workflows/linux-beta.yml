@@ -1,0 +1,79 @@
+name: Linux beta
+
+on:
+  push:
+    branches: [linux-beta]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      YOULAUNCHER_UPDATE_REPO: ${{ github.repository }}
+      YOULAUNCHER_MS_CLIENT_ID: ${{ vars.YOULAUNCHER_MS_CLIENT_ID || secrets.YOULAUNCHER_MS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Linux build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot dpkg-dev xvfb xauth xdg-utils libgl1-mesa-dri libsecret-1-0 gnome-keyring dbus
+      - name: Tests and Debian package
+        run: xvfb-run -a ./gradlew test packageDeb --no-daemon
+      - name: Verify the packaged launcher
+        run: |
+          packages=(build/compose/binaries/main/deb/*.deb)
+          test "${#packages[@]}" -eq 1
+          package="${packages[0]}"
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          version="$(dpkg-deb -f "$package" Version)"
+          version="${version%-1}"
+          version="${version/\~/-}"
+          mkdir -p build/linux-artifacts
+          cp "$package" "build/linux-artifacts/YouLauncher-$version-linux-amd64.deb"
+          app_image="$(mktemp -d)"
+          dpkg-deb -x "$package" "$app_image"
+          launcher="$(find "$app_image" -type f -path '*/bin/YouLauncher' -print -quit)"
+          test -x "$launcher"
+          export JAVA_TOOL_OPTIONS="-Dyoulauncher.home=$RUNNER_TEMP/youlauncher-ui -Dyoulauncher.demo=true -Dyoulauncher.benchNavigation=$RUNNER_TEMP/youlauncher-ui.txt"
+          timeout 120s xvfb-run -a "$launcher"
+          test -s "$RUNNER_TEMP/youlauncher-ui.txt"
+      - name: Verify Secret Service across launcher processes
+        run: |
+          dbus-run-session -- bash -euo pipefail -c '
+            export XDG_DATA_HOME="$RUNNER_TEMP/youlauncher-keyring-data"
+            export XDG_RUNTIME_DIR="$(mktemp -d)"
+            mkdir -p "$XDG_DATA_HOME"
+            printf "%s" "ci-test-keyring" | gnome-keyring-daemon --unlock --components=secrets
+            for phase in write update delete read; do
+              ./gradlew :tools:verifyLinuxSecret --no-daemon -PsecretPhase="$phase"
+            done
+          '
+      - name: Launch Vanilla and Fabric with Sodium
+        run: |
+          xvfb-run -a ./gradlew :tools:verifyLaunch --no-daemon \
+            -Pversions=latest,fabric:1.21.1+sodium -Preport=build/linux-artifacts/minecraft-smoke.md
+      - name: Upload beta package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouLauncher-linux-amd64
+          path: build/linux-artifacts/*.deb
+          if-no-files-found: error
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-verification
+          path: |
+            build/reports/tests
+            build/linux-artifacts/minecraft-smoke.md

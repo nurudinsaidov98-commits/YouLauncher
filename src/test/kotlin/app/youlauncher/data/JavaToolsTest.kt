@@ -2,11 +2,35 @@ package app.youlauncher.data
 
 import app.youlauncher.data.java.AdoptiumParsing
 import app.youlauncher.data.java.JavaChecks
+import app.youlauncher.data.java.installRuntimeLink
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class JavaToolsTest {
+    @Test
+    fun `Linux runtime links are relative confined and safe to retry`() {
+        if (!System.getProperty("os.name").startsWith("Linux")) return
+        val home = Files.createTempDirectory("java-links")
+        try {
+            val actual = Files.writeString(home.resolve("actual"), "runtime")
+            val link = home.resolve("bin/java")
+            val target = Path.of("../actual")
+            installRuntimeLink(home, link, target)
+            installRuntimeLink(home, link, target)
+            assertEquals(actual, link.toRealPath())
+            assertFailsWith<IllegalStateException> { installRuntimeLink(home, link, Path.of("../../outside")) }
+            assertEquals(target, Files.readSymbolicLink(link))
+        } finally {
+            Files.deleteIfExists(home.resolve("bin/java"))
+            Files.deleteIfExists(home.resolve("bin"))
+            Files.deleteIfExists(home.resolve("actual"))
+            Files.deleteIfExists(home)
+        }
+    }
+
     @Test
     fun `adoptium zip package is picked with its sha256`() {
         val b = AdoptiumParsing.latest("""[{"release_name":"jdk-21.0.12.1+1","binary":{"installer":{"name":"x.msi"},

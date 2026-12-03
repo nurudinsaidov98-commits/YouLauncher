@@ -105,7 +105,7 @@
     <string name="style_fidelity">Точный</string>
     <string name="style_content">По содержимому</string>
     <string name="cf_key_title">Ключ API CurseForge</string>
-    <string name="cf_key_body">CurseForge открывает официальный API только по личному ключу. Получите бесплатный ключ на console.curseforge.com и вставьте его сюда. Ключ проверяется и хранится в диспетчере учётных данных Windows, а не в файлах.</string>
+    <string name="cf_key_body">CurseForge открывает официальный API только по личному ключу. Получите бесплатный ключ на console.curseforge.com и вставьте его сюда. Ключ проверяется и хранится в системном хранилище учётных данных, а не в файлах.</string>
     <string name="cf_key_env">Используется ключ из переменной окружения %1$s.</string>
     <string name="cf_key_label">Ключ API</string>
     <string name="cf_key_stored">Ключ сохранён в диспетчере учётных данных Windows</string>

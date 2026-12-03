@@ -59,11 +59,23 @@ class UpdaterTest {
     }
 
     @Test
+    fun `Linux checks its Debian package and ignores newer Windows releases`() {
+        val json = list(
+            release("v1.4.0"),
+            release("v1.3.1-beta.2", prerelease = true, asset = "YouLauncher-1.3.1-beta.2-linux-amd64.deb"),
+        )
+        assertEquals("1.3.1-beta.2", UpdateParsing.pick(json, UpdateChannel.Beta, "1.3.1-beta.1", linuxDeb = true)?.version)
+        assertNull(UpdateParsing.pick(json, UpdateChannel.Stable, "1.3.1-beta.1", linuxDeb = true))
+        assertEquals("1.4.0", UpdateParsing.pick(json, UpdateChannel.Beta, "1.3.1-beta.1")?.version)
+    }
+
+    @Test
     fun `script waits, mirrors the new build and restarts without touching data`() {
-        val s = UpdateParsing.script(1234, Path.of("C:", "u", "YouLauncher-App"), Path.of("C:", "Apps", "YouLauncher"))
+        val app = Path.of("Apps", "YouLauncher")
+        val s = UpdateParsing.script(1234, Path.of("u", "YouLauncher-App"), app)
         assertTrue("Wait-Process -Id 1234" in s)
         assertTrue("robocopy" in s && "/MIR" in s && "/XF portable.txt" in s, "старые файлы удаляются, маркер портативности остаётся")
-        assertTrue("/XD" in s && "YouLauncher\\data" in s, "игры рядом с программой не трогаются")
+        assertTrue("/XD" in s && app.resolve("data").toString() in s, "игры рядом с программой не трогаются")
         assertTrue("YouLauncher.exe" in s)
         assertTrue(s.indexOf("Wait-Process") < s.indexOf("robocopy") && s.indexOf("robocopy") < s.indexOf("Start-Process"))
     }

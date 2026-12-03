@@ -87,6 +87,7 @@ class JavaManager(
         val home = runtimeDir(component)
         val exe = home.resolve("bin").resolve(exeName)
         if (!exe.exists()) return null
+        if (RuleEnv.currentOsName() == "linux" && !home.resolve(".youlauncher-version").exists()) return null
         return describe(home, JavaSource.Mojang)?.copy(component = component)
     }
 
@@ -98,19 +99,31 @@ class JavaManager(
         val manifestText = api.fetchText(entry.manifest.url)
         entry.manifest.sha1?.let { check(Downloader.sha1(manifestText.byteInputStream()).equals(it, true)) { "SHA-1 манифеста Java не совпал" } }
         val manifest = YouLauncherJson.decodeFromString(JavaRuntimeManifest.serializer(), manifestText)
-        val home = runtimeDir(ref.component)
+        val home = runtimeDir(ref.component).toAbsolutePath().normalize()
+        fun runtimePath(relative: String): Path = home.resolve(relative).normalize().also {
+            check(!Path.of(relative).isAbsolute && it != home && it.startsWith(home)) { "Invalid Java runtime path: $relative" }
+        }
         withContext(Dispatchers.IO) {
-            manifest.files.filter { it.value.type == "directory" }.keys.forEach { Files.createDirectories(home.resolve(it)) }
+            Files.deleteIfExists(home.resolve(".youlauncher-version"))
+            manifest.files.filter { it.value.type == "directory" }.keys.forEach { Files.createDirectories(runtimePath(it)) }
         }
         val tasks = manifest.files.filter { it.value.type == "file" }.mapNotNull { (path, f) ->
             val raw = f.downloads?.raw ?: return@mapNotNull null
-            FileTask(raw.url, home.resolve(path), raw.sha1, raw.size)
+            FileTask(raw.url, runtimePath(path), raw.sha1, raw.size)
         }
         val downloader = downloaderFactory()
         val watcher = launch { downloader.progress.collectLatest { onProgress(it.fraction, "${it.doneFiles}/${it.totalFiles}") } }
         try { downloader.downloadAll(tasks) } finally { watcher.cancel() }
         withContext(Dispatchers.IO) {
-            manifest.files.filter { it.value.executable }.keys.forEach { home.resolve(it).toFile().setExecutable(true) }
+            manifest.files.filter { it.value.executable }.keys.forEach { path ->
+                val executable = runtimePath(path)
+                check(executable.toFile().setExecutable(true) || Files.isExecutable(executable)) { "Cannot make Java executable: $path" }
+            }
+            if (RuleEnv.currentOsName() != "windows") {
+                manifest.files.filterValues { it.type == "link" }.forEach { (path, file) ->
+                    installRuntimeLink(home, runtimePath(path), Path.of(requireNotNull(file.target)))
+                }
+            }
             home.resolve(".youlauncher-version").writeText(entry.version.name)
         }
         installedMojang(ref.component) ?: error("Java ${ref.component} не установилась")
@@ -121,12 +134,17 @@ class JavaManager(
         if (demo) return@withContext demoInstalls
         val homes = mutableSetOf<Path>()
         System.getenv("JAVA_HOME")?.let { homes.add(Path.of(it)) }
-        System.getenv("PATH")?.split(java.io.File.pathSeparator)?.forEach { p ->
-            runCatching { Path.of(p) }.getOrNull()?.takeIf { it.resolve(exeName).exists() || it.resolve("java.exe").exists() }?.let { homes.add(it.parent) }
+        System.getenv("PATH")?.split(java.io.File.pathSeparator)?.filter { it.isNotBlank() }?.forEach { p ->
+            runCatching {
+                val bin = Path.of(p).toAbsolutePath().normalize()
+                val launcher = listOf(bin.resolve(exeName), bin.resolve("java.exe")).firstOrNull { it.isRegularFile() }
+                launcher?.toRealPath()?.parent?.parent
+            }.getOrNull()?.let { homes.add(it) }
         }
         val roots = listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)"), System.getenv("ProgramW6432"))
             .flatMap { pf -> listOf("Java", "Eclipse Adoptium", "Eclipse Foundation", "Zulu", "Microsoft", "Amazon Corretto", "BellSoft", "AdoptOpenJDK", "Semeru").map { Path.of(pf, it) } } +
-            listOf(Path.of(System.getProperty("user.home"), ".jdks"), Path.of(System.getProperty("user.home"), ".gradle", "jdks"), dirs.runtimesDir)
+            listOf(Path.of(System.getProperty("user.home"), ".jdks"), Path.of(System.getProperty("user.home"), ".gradle", "jdks"), dirs.runtimesDir) +
+            if (RuleEnv.currentOsName() == "linux") listOf(Path.of("/usr/lib/jvm")) else emptyList()
         for (root in roots) {
             if (!root.isDirectory()) continue
             runCatching { root.listDirectoryEntries() }.getOrDefault(emptyList()).filter { it.isDirectory() }.forEach { homes.add(it) }
@@ -134,7 +152,7 @@ class JavaManager(
         extra.forEach { runCatching { homes.add(Path.of(it)) } }
         homes.mapNotNull { home ->
             val source = sourceOf(home)
-            describe(home, source)
+            if (source == JavaSource.Mojang && RuleEnv.currentOsName() == "linux") installedMojang(home.name) else describe(home, source)
         }.distinctBy { it.home.toAbsolutePath().normalize() }.sortedByDescending { it.major }
     }
 
@@ -188,6 +206,18 @@ class JavaManager(
             JavaCheck(p.exitValue() == 0, JavaChecks.firstLine(out))
         }.getOrElse { JavaCheck(false, it.message ?: it::class.simpleName.orEmpty()) }
     }
+}
+
+internal fun installRuntimeLink(home: Path, link: Path, target: Path) {
+    check(!target.isAbsolute && link.parent.resolve(target).normalize().startsWith(home)) {
+        "Invalid Java runtime link: $link -> $target"
+    }
+    Files.createDirectories(link.parent)
+    if (Files.isSymbolicLink(link)) {
+        if (Files.readSymbolicLink(link) == target) return
+        Files.delete(link)
+    }
+    Files.createSymbolicLink(link, target)
 }
 
 data class JavaCheck(val ok: Boolean, val output: String)

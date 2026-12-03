@@ -43,4 +43,5 @@
     <string name="ely_signed_in">Signed in as %1$s</string>
     <string name="offline_added">Account “%1$s” added</string>
     <string name="account_removed">Account “%1$s” removed</string>
+    <string name="accounts_store_error">Could not access saved accounts: %1$s</string>
 </resources>

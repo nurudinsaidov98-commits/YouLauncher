@@ -137,6 +137,15 @@ tasks.register<JavaExec>("verifyLaunch") {
     systemProperty("youlauncher.home", (System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir")) + "/YouLauncher-verify")
 }
 
+tasks.register<JavaExec>("verifyLinuxSecret") {
+    group = "verification"
+    description = "Checks one Secret Service operation in a separate JVM"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "app.youlauncher.tools.VerifyLinuxSecretKt"
+    args(providers.gradleProperty("secretPhase").orElse("read").get())
+    args(layout.buildDirectory.dir("verify-secret").get().asFile.absolutePath)
+}
+
 tasks.register<JavaExec>("renderBanner") {
     group = "youlauncher"
     description = "Баннер для страницы проекта в docs (светлый и тёмный)"

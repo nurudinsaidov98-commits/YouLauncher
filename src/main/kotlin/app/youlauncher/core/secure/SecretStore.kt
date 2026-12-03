@@ -1,6 +1,10 @@
 package app.youlauncher.core.secure
 
-/** Хранилище секретов (ключи API, токены). На Windows это диспетчер учётных данных, в тестах память. */
+import java.io.IOException
+
+class SecretStoreUnavailableException(message: String) : IOException(message)
+
+/** Хранилище секретов: Credential Manager в Windows, Secret Service в Linux, память в тестах. */
 interface SecretStore {
     fun read(name: String): String?
     fun write(name: String, secret: String)

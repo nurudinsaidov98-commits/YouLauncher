@@ -120,9 +120,11 @@ class InstallerTest {
     }
     @Test
     fun `games are kept next to the program on another drive and old data is moved there`() {
-        val sys = Path.of("C:/")
-        assertTrue(InstallPlan.suggestLocalData(Path.of("D:/Games/YouLauncher"), sys), "другой диск — игры рядом с программой")
-        assertFalse(InstallPlan.suggestLocalData(Path.of("C:/Users/Player/AppData/Local/Programs/YouLauncher"), sys))
+        if (java.io.File.separatorChar == '\\') {
+            val sys = Path.of("C:/")
+            assertTrue(InstallPlan.suggestLocalData(Path.of("D:/Games/YouLauncher"), sys), "другой диск — игры рядом с программой")
+            assertFalse(InstallPlan.suggestLocalData(Path.of("C:/Users/Player/AppData/Local/Programs/YouLauncher"), sys))
+        }
         val target = Files.createTempDirectory("install")
         InstallPlan.setLocalData(target, true)
         assertTrue(target.resolve(InstallPlan.PORTABLE_MARKER).exists())
