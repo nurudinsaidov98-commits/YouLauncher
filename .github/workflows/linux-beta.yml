@@ -32,8 +32,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y fakeroot dpkg-dev desktop-file-utils xvfb xauth libgl1-mesa-dri gnome-keyring dbus libglib2.0-bin
-      - name: Tests and Debian package
-        run: xvfb-run -a ./gradlew test packageDeb --no-daemon
+      - name: Run tests on Ubuntu
+        run: xvfb-run -a ./gradlew test --no-daemon
+      - name: Build Debian package
+        id: package
+        run: ./gradlew packageDeb --no-daemon
+      - name: Print jpackage diagnostics
+        if: failure() && steps.package.outcome == 'failure'
+        run: |
+          if [[ -d build/compose/logs/packageDeb ]]; then
+            find build/compose/logs/packageDeb -type f -print -exec tail -n 100 {} \;
+          fi
       - name: Install, start and remove the Debian package
         run: |
           shopt -s nullglob
@@ -127,6 +136,7 @@ jobs:
           name: linux-verification
           path: |
             build/reports/tests
+            build/compose/logs/packageDeb
             build/linux-artifacts/*.txt
             build/linux-artifacts/*.log
             build/linux-artifacts/*.md

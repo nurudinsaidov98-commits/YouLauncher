@@ -137,7 +137,8 @@ val stagePackaging by tasks.registering(Copy::class) {
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
     dependsOn(stagePackaging)
     if (targetFormat == TargetFormat.Deb) {
-        freeArgs.addAll("--linux-package-deps", "libsecret-1-0, xdg-utils, libgl1, libasound2t64 | libasound2")
+        // Compose writes freeArgs verbatim to jpackage's argument file.
+        freeArgs.addAll("--linux-package-deps", "\"libsecret-1-0, xdg-utils, libgl1, libasound2t64 | libasound2\"")
     }
 }
 
