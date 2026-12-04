@@ -29,6 +29,7 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Linux build and test dependencies
+        id: dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y fakeroot dpkg-dev desktop-file-utils xvfb xauth libgl1-mesa-dri gnome-keyring dbus libglib2.0-bin
@@ -46,6 +47,7 @@ jobs:
             find build/compose/logs/packageDeb -type f -print -exec tail -n 100 {} \;
           fi
       - name: Install, start and remove the Debian package
+        if: "!cancelled() && steps.package.outcome == 'success'"
         run: |
           shopt -s nullglob
           packages=(build/compose/binaries/main/deb/*.deb)
@@ -56,7 +58,7 @@ jobs:
           test "$(dpkg-deb -f "$package" Package)" = youlauncher
           test "$(dpkg-deb -f "$package" Architecture)" = amd64
           depends="$(dpkg-deb -f "$package" Depends)"
-          [[ "$depends" == *libsecret-1-0* && "$depends" == *xdg-utils* && "$depends" == *libgl1* ]]
+          [[ "$depends" == *libsecret-1-0* && "$depends" == *xdg-utils* && "$depends" == *gnome-menus* && "$depends" == *libgl1* ]]
           version="$(dpkg-deb -f "$package" Version)"
           dpkg --validate-version "$version"
           version="${version%-1}"
@@ -68,14 +70,22 @@ jobs:
           cp "$package" "build/linux-artifacts/$asset"
           (cd build/linux-artifacts && sha256sum "$asset" > "$asset.sha256")
 
-          sudo apt-get install -y --no-install-recommends "$PWD/$package"
           trap 'sudo apt-get remove -y youlauncher' EXIT
+          sudo apt-get install -y --no-install-recommends "$PWD/$package"
           installed="$(dpkg-query -L youlauncher)"
           launcher="$(awk '/\/bin\/YouLauncher$/ { print }' <<< "$installed")"
           desktop="$(awk '/\.desktop$/ { print }' <<< "$installed")"
           test -x "$launcher"
           test -f "$desktop"
-          desktop-file-validate "$desktop"
+          menu_file="$(basename "$desktop")"
+          for menu_dir in /usr/local/share/applications /usr/share/applications; do
+            if [[ -f "$menu_dir/$menu_file" ]]; then
+              registered_desktop="$menu_dir/$menu_file"
+              break
+            fi
+          done
+          test -n "${registered_desktop:-}"
+          desktop-file-validate "$registered_desktop"
 
           export XDG_DATA_HOME="$RUNNER_TEMP/ЮЛ Data"
           export XDG_CACHE_HOME="$RUNNER_TEMP/ЮЛ Cache"
@@ -89,8 +99,10 @@ jobs:
           sudo apt-get remove -y youlauncher
           trap - EXIT
           test ! -e "$launcher"
+          test ! -e "$registered_desktop"
           test -f "$XDG_DATA_HOME/youlauncher/keep-on-uninstall"
       - name: Verify Secret Service across launcher processes
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
         run: |
           dbus-run-session -- bash -euo pipefail <<'KEYRING'
           export XDG_DATA_HOME="$RUNNER_TEMP/youlauncher-keyring-data"
@@ -118,6 +130,7 @@ jobs:
           verify_keyring read
           KEYRING
       - name: Launch Vanilla and Fabric with Sodium
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
         run: |
           xvfb-run -a ./gradlew :tools:verifyLaunch --no-daemon \
             -Pversions=latest,fabric:1.21.1+sodium -Preport=build/linux-artifacts/minecraft-smoke.md \

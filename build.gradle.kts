@@ -138,7 +138,8 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
     dependsOn(stagePackaging)
     if (targetFormat == TargetFormat.Deb) {
         // Compose writes freeArgs verbatim to jpackage's argument file.
-        freeArgs.addAll("--linux-package-deps", "\"libsecret-1-0, xdg-utils, libgl1, libasound2t64 | libasound2\"")
+        // gnome-menus provides /usr/share/desktop-directories for xdg-desktop-menu in the Debian postinst.
+        freeArgs.addAll("--linux-package-deps", "\"libsecret-1-0, xdg-utils, gnome-menus, libgl1, libasound2t64 | libasound2\"")
     }
 }
 
