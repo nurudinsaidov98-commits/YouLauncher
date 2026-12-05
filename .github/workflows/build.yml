@@ -1,4 +1,4 @@
-# Build and test on every push and pull request; the portable build is attached as a workflow artifact.
+# Build and test Windows packages for pull requests and releases.
 # Releases are published manually with YouLauncher-<version>-windows.zip: the launcher's auto-update looks for
 # that asset and checks its sha256 (GitHub computes it for every release asset).
 #
@@ -28,12 +28,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Tests and portable build
+      - name: Tests and Windows packages
         shell: pwsh
         env:
           YOULAUNCHER_CURSEFORGE_KEY: ${{ secrets.YOULAUNCHER_CURSEFORGE_KEY }}
           YOULAUNCHER_UPDATE_REPO: ${{ github.repository }}
-        run: ./gradlew.bat test exportZip --no-daemon
+          YOULAUNCHER_MS_CLIENT_ID: ${{ vars.YOULAUNCHER_MS_CLIENT_ID || secrets.YOULAUNCHER_MS_CLIENT_ID }}
+        run: ./gradlew.bat test packageSetup --no-daemon
 
       - name: Test report
         if: failure()
@@ -45,4 +46,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: YouLauncher-windows
-          path: YouLauncher-*-windows.zip
+          path: |
+            YouLauncher-*-windows.zip
+            YouLauncher-*-Setup.exe
+          if-no-files-found: error

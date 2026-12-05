@@ -139,7 +139,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
     if (targetFormat == TargetFormat.Deb) {
         // Compose writes freeArgs verbatim to jpackage's argument file.
         // gnome-menus provides /usr/share/desktop-directories for xdg-desktop-menu in the Debian postinst.
-        freeArgs.addAll("--linux-package-deps", "\"libsecret-1-0, xdg-utils, gnome-menus, libgl1, libasound2t64 | libasound2\"")
+        freeArgs.addAll("--linux-package-deps", "\"libsecret-1-0, xdg-utils, gnome-menus, libgl1, libvulkan1\"")
     }
 }
 
@@ -199,7 +199,7 @@ compose.desktop {
                 packageName = "youlauncher"
                 shortcut = true
                 appCategory = "games"
-                menuGroup = "Game"
+                menuGroup = "Game;"
                 debPackageVersion = releaseVersion.replaceFirst('-', '~')
             }
             windows {
