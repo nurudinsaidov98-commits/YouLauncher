@@ -32,24 +32,37 @@
 ## YouLauncher on Linux
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/cards/linux-release-en-light.png">
-  <img alt="YouLauncher 1.3.1 comes to Linux. Ubuntu 24.04, amd64." src="docs/cards/linux-release-en-dark.png" width="100%">
+  <source media="(prefers-color-scheme: light)" srcset="docs/cards/arch-release-en-light.png">
+  <img alt="YouLauncher 1.3.1 comes to Arch Linux. x86-64, pacman." src="docs/cards/arch-release-en-dark.png" width="100%">
 </picture>
 
-**Знакомый лаунчер на новом рабочем столе.** YouLauncher доступен для Ubuntu 24.04 и Arch Linux на x86‑64. Java для лаунчера входит в пакет. Проверены Vanilla 26.3 и Fabric 1.21.1 с Sodium.
+**Теперь и на Arch Linux.** На Arch и Ubuntu 24.04 (x86‑64) проверены Vanilla 26.3 и Fabric 1.21.1 с Sodium. Java для лаунчера входит в оба пакета.
 
-**A familiar launcher on a new desktop.** YouLauncher is available for Ubuntu 24.04 and Arch Linux on x86‑64. The packages bundle Java for the launcher. Vanilla 26.3 and Fabric 1.21.1 with Sodium were tested.
+**Now on Arch Linux.** Vanilla 26.3 and Fabric 1.21.1 with Sodium were tested on Arch and Ubuntu 24.04 (x86‑64). Both packages include Java for the launcher.
 
-<div align="center">
+### Скачать 1.3.1 · Download 1.3.1
 
-**Ubuntu 24.04** · [Скачать / Download .deb](../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb) · [SHA-256](../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb.sha256) · [Установка / Install](../../releases/tag/v1.3.1)<br>
-**Arch Linux** · [Скачать / Download .pkg.tar.zst](../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst) · [SHA-256](../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst.sha256)<br>
-**Windows 10 / 11** · [Установщик / Installer](../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe) · [Портативная версия / Portable ZIP](../../releases/download/v1.3.1/YouLauncher-1.3.1-windows.zip)
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <a href="../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst"><img src="docs/cards/download-arch.png" width="100%" alt="Arch Linux (x86-64)"></a><br>
+      <a href="../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst">.pkg.tar.zst</a> · <a href="../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst.sha256">SHA-256</a>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb"><img src="docs/cards/download-ubuntu.png" width="100%" alt="Ubuntu 24.04 (amd64)"></a><br>
+      <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb">.deb</a> · <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb.sha256">SHA-256</a>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe"><img src="docs/cards/download-windows.png" width="100%" alt="Windows 10 / 11"></a><br>
+      <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe">Installer / .exe</a> · <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-windows.zip">Portable ZIP</a>
+    </td>
+  </tr>
+</table>
 
-</div>
+[Страница релиза / Release notes](../../releases/tag/v1.3.1)
 
 <details>
-  <summary>Смотреть анимацию анонса · Watch the animated preview</summary>
+  <summary>Анимация анонса Ubuntu · Ubuntu launch animation</summary>
   <p align="center">
     <img src="docs/cards/linux-release-motion.gif" width="304" alt="The YouLauncher window stays in place as a springy Material 3 transition changes the desktop from Windows to Ubuntu.">
   </p>
@@ -95,7 +108,7 @@ Build on Ubuntu with JDK 21, `fakeroot` and `dpkg-dev` using `./gradlew packageD
 
 ### A launcher that feels like a modern Android app
 
-**YouLauncher** is a Minecraft: Java Edition launcher for Windows and Ubuntu with a **complete Material 3 Expressive integration**. Buttons, cards, menus, indicators and transitions use M3 Expressive components. Colors can follow your wallpaper, the game version or a color you choose.
+**YouLauncher** is a Minecraft: Java Edition launcher for Windows, Ubuntu and Arch Linux, built with **Material 3 Expressive**. Buttons, cards, menus, indicators and transitions use M3 Expressive components. Colors can follow your wallpaper, the game version or a color you choose.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/cards/features-en-light.png">
@@ -291,7 +304,7 @@ Launch arguments: `YouLauncher.exe --launch <instance-id>` starts an instance ri
 
 ### Лаунчер, который ощущается как современное Android-приложение
 
-**YouLauncher** — лаунчер Minecraft: Java Edition для Windows и Ubuntu с **полной интеграцией Material 3 Expressive**. Кнопки, карточки, меню, индикаторы и переходы используют компоненты M3 Expressive. Палитра может подстраиваться под обои, версию игры или выбранный вами цвет.
+**YouLauncher** — лаунчер Minecraft: Java Edition для Windows, Ubuntu и Arch Linux в стиле **Material 3 Expressive**. Кнопки, карточки, меню, индикаторы и переходы используют компоненты M3 Expressive. Палитра может подстраиваться под обои, версию игры или выбранный вами цвет.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/cards/features-ru-light.png">
