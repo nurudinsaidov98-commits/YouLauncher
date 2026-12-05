@@ -1,0 +1,49 @@
+pkgname=youlauncher
+pkgver=1.3.1
+pkgrel=1
+pkgdesc='Unofficial Minecraft Java Edition launcher'
+arch=('x86_64')
+url='https://github.com/nurudinsaidov98-commits/YouLauncher'
+license=('MIT')
+depends=(
+  'alsa-lib' 'fontconfig' 'freetype2' 'glibc' 'libgcc' 'libglvnd'
+  'libsecret' 'libstdc++' 'libx11' 'libxext' 'libxi' 'libxrender' 'libxtst'
+  'ttf-font' 'vulkan-icd-loader' 'xdg-utils'
+)
+makedepends=('git' 'jdk21-openjdk')
+checkdepends=('mesa' 'xorg-server-xvfb' 'xorg-xauth')
+optdepends=('gnome-keyring: Secret Service provider for saved online accounts')
+options=('!strip' '!debug')
+
+# Pin the sources to the commit tagged v1.3.1.
+_commit=cb84e05341539b7906985fbcf7ec0e10efa9f33c
+source=("$pkgname::git+$url.git#commit=$_commit" 'app.youlauncher.YouLauncher.desktop')
+sha256sums=('SKIP' '0c035815f140c67238132320c9c27b094309a2904c2a7086d528378cf561aaaa')
+
+build() {
+  cd "$srcdir/$pkgname"
+  export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+  export YOULAUNCHER_UPDATE_REPO=nurudinsaidov98-commits/YouLauncher
+  ./gradlew --no-daemon "-PappVersion=$pkgver" createDistributable
+}
+
+check() {
+  cd "$srcdir/$pkgname"
+  export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+  export LIBGL_ALWAYS_SOFTWARE=1
+  xvfb-run -a ./gradlew --no-daemon "-PappVersion=$pkgver" test
+}
+
+package() {
+  cd "$srcdir/$pkgname"
+  install -d "$pkgdir/opt/$pkgname" "$pkgdir/usr/bin"
+  cp -a build/compose/binaries/main/app/YouLauncher/. "$pkgdir/opt/$pkgname/"
+  ln -s "/opt/$pkgname/bin/YouLauncher" "$pkgdir/usr/bin/youlauncher"
+  install -Dm644 "$srcdir/app.youlauncher.YouLauncher.desktop" \
+    "$pkgdir/usr/share/applications/app.youlauncher.YouLauncher.desktop"
+  install -Dm644 packaging/youlauncher.png \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/app.youlauncher.YouLauncher.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+  install -m644 licenses/*.txt "$pkgdir/usr/share/licenses/$pkgname/"
+}
