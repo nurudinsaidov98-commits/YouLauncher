@@ -2,7 +2,7 @@ name: Arch Linux
 
 on:
   push:
-    branches: [main, codex/arch-package]
+    branches: [main]
     paths:
       - packaging/arch/**
       - .github/workflows/arch.yml
@@ -26,6 +26,7 @@ jobs:
     container: archlinux:base-devel
     timeout-minutes: 30
     env:
+      GRADLE_USER_HOME: /home/builder/.gradle
       LIBGL_ALWAYS_SOFTWARE: "1"
       ALSOFT_DRIVERS: "null"
       YOULAUNCHER_MS_CLIENT_ID: ${{ vars.YOULAUNCHER_MS_CLIENT_ID || secrets.YOULAUNCHER_MS_CLIENT_ID }}
@@ -34,16 +35,20 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed git jdk21-openjdk
           useradd --create-home builder
+          install -d -o builder -g builder "$GRADLE_USER_HOME"
 
       - uses: actions/checkout@v4
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Build and test as an unprivileged user
         run: |
+          chown -R builder:builder "$GRADLE_USER_HOME"
           install -d -o builder -g builder /tmp/youlauncher-build
           cp packaging/arch/{PKGBUILD,app.youlauncher.YouLauncher.desktop} /tmp/youlauncher-build/
           cd /tmp/youlauncher-build
           runuser -u builder -- makepkg --verifysource
-          depends="$(runuser -u builder -- makepkg --printsrcinfo | awk '$1 == "depends" && $3 != "ttf-font" || $1 == "checkdepends" {print $3}')"
+          depends="$(runuser -u builder -- makepkg --printsrcinfo | awk '($1 == "depends" && $3 != "ttf-font") || $1 == "checkdepends" {print $3}')"
           readarray -t dependencies <<< "$depends"
           pacman -S --noconfirm --needed "${dependencies[@]}" ttf-dejavu
           runuser -u builder -- makepkg --noconfirm --log
@@ -60,7 +65,7 @@ jobs:
           pacman -U --noconfirm "$package"
           desktop=/usr/share/applications/app.youlauncher.YouLauncher.desktop
           desktop-file-validate "$desktop"
-          test -f /usr/share/icons/hicolor/256x256/apps/app.youlauncher.YouLauncher.png
+          test -f /usr/share/icons/hicolor/512x512/apps/app.youlauncher.YouLauncher.png
           test "$(command -v youlauncher)" = /usr/bin/youlauncher
           export XDG_DATA_HOME='/home/builder/ЮЛ Data'
           export XDG_CACHE_HOME='/home/builder/ЮЛ Cache'

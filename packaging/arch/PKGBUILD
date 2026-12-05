@@ -42,7 +42,7 @@ package() {
   install -Dm644 "$srcdir/app.youlauncher.YouLauncher.desktop" \
     "$pkgdir/usr/share/applications/app.youlauncher.YouLauncher.desktop"
   install -Dm644 packaging/youlauncher.png \
-    "$pkgdir/usr/share/icons/hicolor/256x256/apps/app.youlauncher.YouLauncher.png"
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps/app.youlauncher.YouLauncher.png"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
   install -m644 licenses/*.txt "$pkgdir/usr/share/licenses/$pkgname/"
