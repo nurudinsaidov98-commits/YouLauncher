@@ -9,6 +9,7 @@
 
 [![Download](https://img.shields.io/github/v/release/nurudinsaidov98-commits/YouLauncher?style=for-the-badge&label=Download&color=3a6a43)](../../releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2f5f8f?style=for-the-badge&logo=windows11&logoColor=white)
+[![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20amd64-814568?style=for-the-badge&logo=ubuntu&logoColor=white)](#youlauncher-on-linux)
 ![Material 3 Expressive](https://img.shields.io/badge/Material%203-Expressive-8a4fff?style=for-the-badge&logo=materialdesign&logoColor=white)
 [![Horizon](https://img.shields.io/badge/Horizon-Minecraft%20in%20Rust-f0795a?style=for-the-badge)](#-new-in-130-minecraft-in-rust)
 [![License: MIT](https://img.shields.io/badge/License-MIT-e0a33a?style=for-the-badge)](LICENSE)
@@ -25,27 +26,52 @@
 
 </div>
 
-<br>
-
-<div align="center">
-  <img src="docs/screens/en/home-wallpaper-dark.png" width="92%" alt="YouLauncher home screen">
-</div>
-
-<br>
-
 ---
 
-## Linux · Ubuntu 24.04 (amd64)
+## YouLauncher on Linux
 
-Download the `.deb` and its `.sha256` file from [GitHub Releases](../../releases/latest). Verify the download with `sha256sum -c <file>.deb.sha256`, install it with `sudo apt install ./<file>.deb`, then open **YouLauncher** from the app menu. The package includes Java for the launcher, and YouLauncher installs the Java runtime Minecraft needs. Apply updates by installing the newer package.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/cards/linux-release-en-light.png">
+  <img alt="YouLauncher 1.3.1 comes to Linux. Ubuntu 24.04, amd64." src="docs/cards/linux-release-en-dark.png" width="100%">
+</picture>
 
-Скачайте `.deb` и файл `.sha256` из [GitHub Releases](../../releases/latest). Проверьте скачанный пакет командой `sha256sum -c <файл>.deb.sha256`, установите его командой `sudo apt install ./<файл>.deb` и откройте **YouLauncher** из меню приложений. Для обновления установите более новый пакет поверх текущего.
+**Знакомый лаунчер на новом рабочем столе.** Первый стабильный Linux-выпуск рассчитан на Ubuntu 24.04 (amd64). Java для лаунчера входит в пакет. Проверены Vanilla 26.3 и Fabric 1.21.1 с Sodium.
 
-The Ubuntu build supports Vanilla and Fabric. Saved online sessions require an unlocked Secret Service keyring, such as GNOME Keyring. Microsoft sign-in is available in builds configured with an approved client ID. Horizon, Discord activity, instance shortcuts and the one-click Temurin installer are Windows features.
+**A familiar launcher on a new desktop.** The first stable Linux release targets Ubuntu 24.04 (amd64) and includes Java for the launcher. Vanilla 26.3 and Fabric 1.21.1 with Sodium were tested.
 
-Данные лаунчера по умолчанию хранятся в `~/.local/share/youlauncher`, а кэш — в `~/.cache/youlauncher`. Лаунчер учитывает `XDG_DATA_HOME` и `XDG_CACHE_HOME`. Команда `sudo apt remove youlauncher` сохраняет миры и настройки. Для сохранения онлайн-сессий нужна разблокированная связка ключей Secret Service. Вход Microsoft доступен в сборках с одобренным ID приложения.
+<div align="center">
+
+**Ubuntu 24.04** · [Скачать / Download .deb](../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb) · [SHA-256](../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb.sha256) · [Установка / Install](../../releases/tag/v1.3.1)<br>
+**Windows 10 / 11** · [Установщик / Installer](../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe) · [Портативная версия / Portable ZIP](../../releases/download/v1.3.1/YouLauncher-1.3.1-windows.zip)
+
+</div>
+
+<details>
+  <summary>Смотреть анимацию анонса · Watch the animated preview</summary>
+  <p align="center">
+    <img src="docs/cards/linux-release-motion.gif" width="304" alt="The YouLauncher window stays in place as a springy Material 3 transition changes the desktop from Windows to Ubuntu.">
+  </p>
+</details>
+
+<details>
+  <summary>Ubuntu · установка и совместимость / installation and compatibility</summary>
+
+Verify the download and install it from your downloads folder:
+
+```bash
+sha256sum -c YouLauncher-1.3.1-linux-amd64.deb.sha256
+sudo apt install ./YouLauncher-1.3.1-linux-amd64.deb
+```
+
+Open **YouLauncher** from the app menu. Install a newer package to update. Saved online sessions require an unlocked Secret Service keyring. Microsoft sign-in requires a build with an approved client ID. Horizon, Discord activity, instance shortcuts and the one-click Temurin installer are Windows features.
+
+Откройте **YouLauncher** из меню приложений. Для обновления установите новый пакет поверх текущего. Команда `sudo apt remove youlauncher` сохраняет миры и настройки. Данные и кэш по умолчанию находятся в `~/.local/share/youlauncher` и `~/.cache/youlauncher`. Лаунчер учитывает `XDG_DATA_HOME` и `XDG_CACHE_HOME`. Для сохранения онлайн-сессий нужна разблокированная связка ключей Secret Service. Вход Microsoft доступен в сборках с одобренным ID приложения.
 
 Build on Ubuntu with JDK 21, `fakeroot` and `dpkg-dev` using `./gradlew packageDeb`.
+
+</details>
+
+---
 
 ## 🌍 English
 
@@ -172,6 +198,8 @@ The key feature of each Minecraft update is drawn as a composition of M3 shapes 
 Even installing YouLauncher looks like the launcher itself: a living background of M3 shapes and spinning gears, shapes that morph from step to step, springy transitions. **Welcome → What's inside → Pick a drive → Installing → Done.** Under a minute, no admin rights.
 
 ### 📥 Download
+
+For Ubuntu 24.04 (amd64), see the [Linux downloads](#youlauncher-on-linux).
 
 <table>
 <tr>
@@ -366,6 +394,8 @@ Launch arguments: `YouLauncher.exe --launch <instance-id>` starts an instance ri
 Даже установка выглядит как сам лаунчер: живой фон из фигур M3 и вращающихся шестерёнок, фигуры перетекают из шага в шаг, пружинные переходы. **Приветствие → Возможности → Выбор диска → Установка → Готово.** Меньше минуты, без прав администратора.
 
 ### 📥 Скачать
+
+Пакет для Ubuntu 24.04 (amd64) доступен в [разделе Linux](#youlauncher-on-linux).
 
 <table>
 <tr>
