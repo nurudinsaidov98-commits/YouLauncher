@@ -15,7 +15,7 @@ val buildingOnWindows = buildOs.startsWith("windows")
 
 group = "app.youlauncher"
 // Версию релиза можно передать из тега: -PappVersion=v1.2.0 (так делает GitHub Actions).
-version = (findProperty("appVersion") as String?)?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: if (buildingOnLinux) "1.3.1-beta.1" else "1.3.0"
+version = (findProperty("appVersion") as String?)?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "1.3.1"
 
 // Каталог сборки при не-ASCII пути проекта переносится в settings.gradle.kts (см. комментарий там).
 

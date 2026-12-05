@@ -1,8 +1,10 @@
-name: Linux beta
+name: Linux
 
 on:
   push:
-    branches: [linux-beta]
+    branches: [main, linux-beta, codex/linux-release]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -32,7 +34,7 @@ jobs:
         id: dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot dpkg-dev desktop-file-utils xvfb xauth libgl1-mesa-dri gnome-keyring dbus libglib2.0-bin
+          sudo apt-get install -y fakeroot dpkg-dev desktop-file-utils xvfb xauth libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers vulkan-tools gnome-keyring dbus libglib2.0-bin
       - name: Run tests on Ubuntu
         id: tests
         run: xvfb-run -a ./gradlew test --no-daemon
@@ -71,12 +73,14 @@ jobs:
           (cd build/linux-artifacts && sha256sum "$asset" > "$asset.sha256")
 
           trap 'sudo apt-get remove -y youlauncher' EXIT
-          sudo apt-get install -y --no-install-recommends "$PWD/$package"
+          sudo env XDG_UTILS_DEBUG_LEVEL=2 apt-get install -y --no-install-recommends "$PWD/$package"
           installed="$(dpkg-query -L youlauncher)"
           launcher="$(awk '/\/bin\/YouLauncher$/ { print }' <<< "$installed")"
           desktop="$(awk '/\.desktop$/ { print }' <<< "$installed")"
-          test -x "$launcher"
-          test -f "$desktop"
+          if [[ ! -x "$launcher" || ! -f "$desktop" ]]; then
+            printf 'Installed paths:\n%s\n' "$installed"
+            exit 1
+          fi
           menu_file="$(basename "$desktop")"
           for menu_dir in /usr/local/share/applications /usr/share/applications; do
             if [[ -f "$menu_dir/$menu_file" ]]; then
@@ -84,7 +88,11 @@ jobs:
               break
             fi
           done
-          test -n "${registered_desktop:-}"
+          if [[ -z "${registered_desktop:-}" ]]; then
+            sudo cat /var/lib/dpkg/info/youlauncher.postinst
+            printf 'Missing system menu entry: %s\n' "$menu_file"
+            exit 1
+          fi
           desktop-file-validate "$registered_desktop"
 
           export XDG_DATA_HOME="$RUNNER_TEMP/ЮЛ Data"
@@ -108,8 +116,14 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/youlauncher-keyring-data"
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           mkdir -p "$XDG_DATA_HOME"
+          keyring_control="$XDG_RUNTIME_DIR/keyring"
+          mkdir -m 700 "$keyring_control"
           unlock_keyring() {
-            printf '%s' 'ci-test-keyring' | gnome-keyring-daemon --unlock --components=secrets
+            printf '%s' 'ci-test-keyring' | gnome-keyring-daemon --unlock --components=secrets --control-directory="$keyring_control"
+          }
+          keyring_locked() {
+            gdbus call --session --dest org.freedesktop.secrets --object-path "$collection" \
+              --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked
           }
           verify_keyring() {
             ./gradlew :tools:verifyLinuxSecret --no-daemon -PsecretPhase="$1"
@@ -124,18 +138,24 @@ jobs:
           collection="$(call_secret_service ReadAlias default | cut -d"'" -f2)"
           [[ "$collection" == /org/freedesktop/secrets/collection/* ]]
           call_secret_service Lock "['$collection']"
+          test "$(keyring_locked)" = '(<true>,)'
           verify_keyring locked
           unlock_keyring
+          test "$(keyring_locked)" = '(<false>,)'
           verify_keyring delete
           verify_keyring read
           KEYRING
       - name: Launch Vanilla and Fabric with Sodium
         if: "!cancelled() && steps.dependencies.outcome == 'success'"
         run: |
-          xvfb-run -a ./gradlew :tools:verifyLaunch --no-daemon \
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          test -f "$VK_DRIVER_FILES"
+          xvfb-run -a vulkaninfo --summary
+          xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew :tools:verifyLaunch --no-daemon \
             -Pversions=latest,fabric:1.21.1+sodium -Preport=build/linux-artifacts/minecraft-smoke.md \
             -PverifyHome="$RUNNER_TEMP/YouLauncher-verify" -PverifyTimeoutMinutes=12
-      - name: Upload beta package
+      - name: Upload verified Debian package
         if: success()
         uses: actions/upload-artifact@v4
         with:
