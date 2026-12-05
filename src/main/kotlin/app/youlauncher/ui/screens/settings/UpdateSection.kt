@@ -80,7 +80,15 @@ fun UpdateSection(s: LauncherSettings, update: ((LauncherSettings) -> LauncherSe
                 is UpdateState.Available -> {
                     Text(stringResource(Res.string.update_available, st.info.version), style = MaterialTheme.typography.titleMedium)
                     if (st.info.notes.isNotBlank()) MarkdownText(st.info.notes, Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()))
-                    Button(onClick = { updates.download(st.info) }, shapes = ButtonDefaults.shapes()) { IconLabel(Symbols.Download, stringResource(Res.string.update_download)) }
+                    if (graph.updater.linuxDeb) {
+                        Button(onClick = { updates.openRelease(st.info) }, shapes = ButtonDefaults.shapes()) {
+                            IconLabel(Symbols.OpenInNew, stringResource(Res.string.update_release_page))
+                        }
+                    } else {
+                        Button(onClick = { updates.download(st.info) }, shapes = ButtonDefaults.shapes()) {
+                            IconLabel(Symbols.Download, stringResource(Res.string.update_download))
+                        }
+                    }
                 }
                 is UpdateState.Downloading -> {
                     Text(stringResource(Res.string.update_downloading, st.info.version))

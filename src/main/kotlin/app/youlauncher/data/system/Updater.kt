@@ -3,6 +3,7 @@ package app.youlauncher.data.system
 import app.youlauncher.core.Hashes
 import app.youlauncher.core.YouLauncherJson
 import app.youlauncher.core.mojang.FileTask
+import app.youlauncher.core.mojang.RuleEnv
 import app.youlauncher.core.settings.UpdateChannel
 import app.youlauncher.data.download.Downloader
 import app.youlauncher.data.loaders.NumericComparator
@@ -33,8 +34,8 @@ data class UpdateInfo(
 )
 
 object UpdateParsing {
-    /** Имя архива портативной сборки в релизе (задача exportZip). */
-    fun assetName(version: String) = "YouLauncher-$version-windows.zip"
+    fun assetName(version: String, linuxDeb: Boolean = false): String =
+        if (linuxDeb) "YouLauncher-$version-linux-amd64.deb" else "YouLauncher-$version-windows.zip"
 
     fun isNewer(candidate: String, current: String): Boolean = current == "dev" || compareVersions(candidate, current) > 0
 
@@ -56,14 +57,14 @@ object UpdateParsing {
      * Самый новый подходящий релиз: стабильный канал берёт только не-пре-релизы, бета все; черновики пропускаются.
      * Хеш sha256 берётся из поля digest ассета; без хеша обновление не предлагается.
      */
-    fun pick(json: String, channel: UpdateChannel, current: String): UpdateInfo? {
+    fun pick(json: String, channel: UpdateChannel, current: String, linuxDeb: Boolean = false): UpdateInfo? {
         if (channel == UpdateChannel.Off) return null
         val arr = YouLauncherJson.parseToJsonElement(json) as? JsonArray ?: return null
         return arr.mapNotNull { it as? JsonObject }
             .filter { it.b("draft") != true && (channel == UpdateChannel.Beta || it.b("prerelease") != true) }
             .mapNotNull { r ->
                 val version = r.s("tag_name")?.removePrefix("v") ?: return@mapNotNull null
-                val asset = (r["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.s("name") == assetName(version) } ?: return@mapNotNull null
+                val asset = (r["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.s("name") == assetName(version, linuxDeb) } ?: return@mapNotNull null
                 val digest = asset.s("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:") ?: return@mapNotNull null
                 UpdateInfo(version, r.s("body").orEmpty(), asset.s("browser_download_url") ?: return@mapNotNull null, digest.lowercase(),
                     (asset["size"] as? JsonPrimitive)?.longOrNull ?: 0, r.s("html_url").orEmpty())
@@ -99,16 +100,19 @@ class Updater(
     private val cacheDir: Path,
     private val downloaderFactory: () -> Downloader,
 ) {
-    val configured: Boolean get() = repo != null
+    private val env = RuleEnv()
+    val linuxDeb = env.osName == "linux" && env.arch == "x86_64"
+    val configured: Boolean get() = repo != null && (env.osName == "windows" || linuxDeb)
 
     suspend fun check(channel: UpdateChannel, current: String): UpdateInfo? {
-        val r = repo ?: return null
+        val r = repo?.takeIf { configured } ?: return null
         val response = http.get("https://api.github.com/repos/$r/releases?per_page=20") { header("Accept", "application/vnd.github+json") }
         if (!response.status.isSuccess()) throw IOException("GitHub: HTTP ${response.status.value}")
-        return UpdateParsing.pick(response.bodyAsText(), channel, current)
+        return UpdateParsing.pick(response.bodyAsText(), channel, current, linuxDeb)
     }
 
     suspend fun download(info: UpdateInfo): Path {
+        check(!linuxDeb) { "Install Linux packages from GitHub Releases" }
         val zip = cacheDir.resolve("updates").resolve(UpdateParsing.assetName(info.version))
         downloaderFactory().downloadAll(listOf(FileTask(info.url, zip, null, info.size)))
         return withContext(Dispatchers.IO) {

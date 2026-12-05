@@ -61,6 +61,7 @@ import app.youlauncher.data.accounts.AuthlibInjector
 import app.youlauncher.data.accounts.ElyByClient
 import app.youlauncher.data.accounts.FileAccountRepository
 import app.youlauncher.data.mods.SwitchableCurseForge
+import app.youlauncher.data.secure.LinuxSecretStore
 import app.youlauncher.data.secure.WindowsCredentialStore
 import app.youlauncher.core.secure.InMemorySecretStore
 import app.youlauncher.core.secure.SecretStore
@@ -116,6 +117,8 @@ class AppGraph(
     val content: InstanceContentRepository = if (demo) fakeContent else FileContentRepository(instances::gameDir, dirs.backupsDir, contentIndex)
     val versions: GameVersionRepository = if (demo) FakeGameVersionRepository() else MojangVersionRepository(mojang)
     /** Horizon (Minecraft на Rust): релизы с GitHub, архив проверяется по SHA-256, server.jar — с серверов Mojang. */
+    val windows = WindowsCredentialStore.isSupported()
+
     val horizonReleases = app.youlauncher.data.horizon.HorizonReleases(http)
     private val horizonInstaller = app.youlauncher.data.horizon.HorizonInstaller(
         dirs, horizonReleases,
@@ -132,8 +135,13 @@ class AppGraph(
     }
     val loaderVersions: LoaderVersionRepository = if (demo) FakeLoaderVersionRepository() else RemoteLoaderVersions(http, horizonReleases)
     private val loaderInstaller = LoaderInstaller(http, mojang, dirs, downloaderFactory)
-    // Секреты (токены Ely.by, ключ CurseForge) только в диспетчере учётных данных Windows.
-    val secrets: SecretStore = if (!demo && WindowsCredentialStore.isSupported()) WindowsCredentialStore() else InMemorySecretStore()
+    private val linux = app.youlauncher.core.mojang.RuleEnv.currentOsName() == "linux"
+    val secrets: SecretStore = when {
+        demo -> InMemorySecretStore()
+        windows -> WindowsCredentialStore()
+        linux -> LinuxSecretStore(dirs.root)
+        else -> InMemorySecretStore()
+    }
     val accounts: AccountRepository = if (demo) FakeAccountRepository()
         else FileAccountRepository(
             dirs.accountsFile, secrets, ElyByClient(http), scope,
@@ -146,10 +154,12 @@ class AppGraph(
     /** Статистика нагрузки модов по сессиям (JFR во время игры). */
     val modProfiler = app.youlauncher.data.profile.ModProfiler(dirs.root.resolve("profiles"))
     val launcher: LaunchService = if (demo) FakeLaunchService(scope, instances, log)
-        else GameLauncher(scope, dirs, instances, content, accounts, settings, gameInstaller, java, log, loaderInstaller, loaderVersions, injector, profiler = modProfiler, horizon = horizonInstaller, horizonReleases = horizonReleases, horizonMods = horizonMods)
+        else GameLauncher(scope, dirs, instances, content, accounts, settings, gameInstaller, java, log, loaderInstaller, loaderVersions, injector, profiler = modProfiler, horizon = horizonInstaller.takeIf { windows }, horizonReleases = horizonReleases, horizonMods = horizonMods)
     private val modrinthCatalog = ModrinthCatalog(http)
     val modrinth: ModCatalog = if (demo) FakeModCatalog("Modrinth") else modrinthCatalog
-    val curseForgeKey = CurseForgeKey(secrets)
+    val curseForgeKey = CurseForgeKey(secrets, loadOnInit = !linux).also { key ->
+        if (linux) scope.launch(Dispatchers.IO) { key.current() }
+    }
     private val curseForgeLive = SwitchableCurseForge(http, curseForgeKey)
     val curseForge: ModCatalog = if (!demo) curseForgeLive
         else if (System.getenv(CurseForgeCatalog.KEY_ENV).isNullOrBlank()) UnavailableCatalog("CurseForge") else FakeModCatalog("CurseForge")
@@ -211,7 +221,7 @@ class AppGraph(
                 classCache.build()
             }
             // Установленная копия после автообновления: новая версия в «Приложениях» Windows.
-            AppDirs.appDirectory()?.let { appDir ->
+            AppDirs.appDirectory()?.takeIf { windows }?.let { appDir ->
                 scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                     kotlinx.coroutines.delay(10_000)
                     runCatching { app.youlauncher.data.system.InstallPlan.refreshVersion(app.youlauncher.data.system.WindowsRegistry, appDir, BuildInfo.version) }
@@ -243,7 +253,7 @@ class AppGraph(
         scope, BuildInfo.discordAppId,
         kotlinx.coroutines.flow.MutableStateFlow(settings.settings.value.discord).also { flow -> scope.launch { settings.settings.collect { flow.value = it.discord } } },
         launcher, instances,
-    ).also { if (!demo) it.start() }
+    ).also { if (!demo && windows) it.start() }
     private val backupScheduler = BackupScheduler(scope, instances, launcher, instanceBackups).also { if (!demo) it.start() }
 
     fun shutdown() {

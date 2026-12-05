@@ -27,6 +27,7 @@ import app.youlauncher.core.writeTextAtomic
 import app.youlauncher.data.java.JavaInstall
 import app.youlauncher.data.java.JavaManager
 import app.youlauncher.data.java.JavaVersions
+import app.youlauncher.data.system.runCapturedProcess
 import app.youlauncher.data.log.InMemoryLogBus
 import app.youlauncher.data.profile.ModJar
 import app.youlauncher.data.profile.ModProfiler
@@ -38,6 +39,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,10 +51,12 @@ import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.isDirectory
@@ -85,14 +90,15 @@ class GameLauncher(
     private val state = MutableStateFlow<Map<String, LaunchState>>(emptyMap())
     override val states: StateFlow<Map<String, LaunchState>> = state.asStateFlow()
     private val jobs = mutableMapOf<String, Job>()
-    private val processes = mutableMapOf<String, Process>()
+    private val processes = ConcurrentHashMap<String, Process>()
     private val osVersion: String by lazy { if (RuleEnv.currentOsName() == "windows") Rules.windowsVersion() else System.getProperty("os.version") }
 
     private fun set(id: String, s: LaunchState) = state.update { it + (id to s) }
     private fun info(id: String, text: String, level: LogLevel = LogLevel.Info) = log.log(level, text, instanceId = id)
 
+    @Synchronized
     override fun launch(instanceId: String, quickJoinServer: String?) {
-        if (jobs[instanceId]?.isActive == true) return
+        if (jobs[instanceId]?.isCompleted == false) return
         val instance = instances.get(instanceId) ?: return
         jobs[instanceId] = scope.launch(Dispatchers.IO) {
             try {
@@ -105,13 +111,17 @@ class GameLauncher(
                 info(instanceId, "Запуск не удался: ${e.message ?: e::class.simpleName}", LogLevel.Error)
                 set(instanceId, LaunchState.Failed(e.message ?: e::class.simpleName.orEmpty()))
             } finally {
-                processes.remove(instanceId)
+                processes.remove(instanceId)?.takeIf(Process::isAlive)?.let { process ->
+                    process.descendants().use { children -> children.forEach { it.destroyForcibly() } }
+                    process.destroyForcibly()
+                }
             }
         }
     }
 
+    @Synchronized
     override fun repair(instanceId: String, onDone: (Result<Unit>) -> Unit) {
-        if (jobs[instanceId]?.isActive == true) return
+        if (jobs[instanceId]?.isCompleted == false) return
         val instance = instances.get(instanceId) ?: return
         jobs[instanceId] = scope.launch(Dispatchers.IO) {
             val result = runCatching {
@@ -229,6 +239,7 @@ class GameLauncher(
         val s = settings.settings.value
         runHook(instance.java.preLaunchCommand ?: s.game.preLaunchCommand, instance, gameDir, "до запуска")
 
+        currentCoroutineContext().ensureActive()
         set(id, LaunchState.Preparing(LaunchStage.Starting, null))
         val pb = ProcessBuilder(command).directory(gameDir.toFile())
         pb.environment().putAll(s.game.env)
@@ -246,6 +257,7 @@ class GameLauncher(
             Thread({ pump(stream, id, fallback, tail) }, "youlauncher-game-log").apply { isDaemon = true; start() }
         }
         val exit = withContext(Dispatchers.IO) { process.waitFor() }
+        processes.remove(id, process)
         readers.forEach { it.join(2_000) }
 
         val minutes = ((System.currentTimeMillis() - started) / 60_000).toInt()
@@ -380,11 +392,15 @@ class GameLauncher(
         (instance.java.javaPath ?: s.java.globalJavaPath)?.let { path ->
             return java.inspect(Path.of(path)) ?: error("Выбранная Java не найдена или повреждена: $path")
         }
-        java.installedMojang(ref.component)?.let { return it }
+        java.installedMojang(ref.component)?.takeIf { JavaVersions.compatible(ref.majorVersion, it.major) }?.let { return it }
         if (s.java.autoDownload) {
-            return runCatching { java.ensureMojangRuntime(ref) { p, _ -> onProgress(p) } }.getOrElse { e ->
-                java.detect(s.java.extraSearchPaths).firstOrNull { JavaVersions.compatible(ref.majorVersion, it.major) }
-                    ?: throw IllegalStateException("Не удалось скачать Java ${ref.majorVersion}: ${e.message}")
+            try {
+                return java.ensureMojangRuntime(ref) { p, _ -> onProgress(p) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return java.detect(s.java.extraSearchPaths).firstOrNull { JavaVersions.compatible(ref.majorVersion, it.major) }
+                    ?: throw IllegalStateException("Не удалось скачать Java ${ref.majorVersion}: ${e.message}", e)
             }
         }
         return java.detect(s.java.extraSearchPaths).firstOrNull { JavaVersions.compatible(ref.majorVersion, it.major) }
@@ -407,19 +423,27 @@ class GameLauncher(
         }
     }
 
-    private fun runHook(command: String?, instance: Instance, gameDir: Path, label: String) {
+    private suspend fun runHook(command: String?, instance: Instance, gameDir: Path, label: String) {
         if (command.isNullOrBlank()) return
-        info(instance.id, "Команда $label: $command")
-        runCatching {
-            val pb = ProcessBuilder("cmd.exe", "/c", command).directory(gameDir.toFile()).redirectErrorStream(true)
+        val id = instance.id
+        info(id, "Команда $label: $command")
+        try {
+            val pb = ProcessBuilder(hookCommand(command)).directory(gameDir.toFile())
             pb.environment()["INST_NAME"] = instance.name
-            pb.environment()["INST_ID"] = instance.id
+            pb.environment()["INST_ID"] = id
             pb.environment()["INST_MC_DIR"] = gameDir.toString()
             pb.environment()["INST_MC_VER"] = instance.gameVersion
-            val p = pb.start()
-            p.inputStream.bufferedReader().forEachLine { info(instance.id, it) }
-            if (!p.waitFor(10, TimeUnit.MINUTES)) p.destroyForcibly()
-        }.onFailure { info(instance.id, "Команда $label не выполнилась: ${it.message}", LogLevel.Warn) }
+            val exit = runCapturedProcess(pb, Duration.ofMinutes(10)) { reader -> reader.forEachLine { info(id, it) } }
+            when (exit) {
+                null -> info(id, "Команда $label остановлена по тайм-ауту", LogLevel.Warn)
+                0 -> Unit
+                else -> info(id, "Команда $label завершилась с кодом $exit", LogLevel.Warn)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            info(id, "Команда $label не выполнилась: ${e.message}", LogLevel.Warn)
+        }
     }
 
     /** Свежий отчёт игры (crash-reports) или файл hs_err JVM, созданный после старта. */
@@ -454,18 +478,22 @@ class GameLauncher(
             ?: report.name
     }.getOrDefault(report.name)
 
+    @Synchronized
     override fun stop(instanceId: String) {
         val p = processes[instanceId]
         set(instanceId, LaunchState.Idle)
         if (p != null) {
             info(instanceId, "Остановка игры")
-            p.descendants().forEach { it.destroy() }
+            p.descendants().use { children -> children.forEach { it.destroy() } }
             p.destroy()
             scope.launch(Dispatchers.IO) {
-                if (!p.waitFor(5, TimeUnit.SECONDS)) { p.descendants().forEach { it.destroyForcibly() }; p.destroyForcibly() }
+                if (!p.waitFor(5, TimeUnit.SECONDS)) {
+                    p.descendants().use { children -> children.forEach { it.destroyForcibly() } }
+                    p.destroyForcibly()
+                }
             }
         } else {
-            jobs.remove(instanceId)?.cancel()
+            jobs[instanceId]?.cancel()
         }
     }
 
@@ -497,3 +525,6 @@ internal object HorizonSession {
         return file
     }
 }
+
+internal fun hookCommand(command: String, osName: String = RuleEnv.currentOsName()): List<String> =
+    if (osName == "windows") listOf("cmd.exe", "/c", command) else listOf("/bin/sh", "-c", command)

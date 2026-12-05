@@ -2,12 +2,23 @@ package app.youlauncher.core
 
 import app.youlauncher.core.model.LogLevel
 import app.youlauncher.data.log.InMemoryLogBus
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CoreTest {
+    @Test
+    fun `Linux directories honor absolute XDG paths and use fallbacks for relative values`() {
+        val home = Path.of("fixture-home").toAbsolutePath()
+        val alternate = home.resolve("alternate")
+        val dirs = AppDirs.linuxPaths(home, mapOf("XDG_DATA_HOME" to alternate.toString(), "XDG_CACHE_HOME" to "relative"))
+        assertEquals(alternate.resolve("youlauncher"), dirs.root)
+        assertEquals(home.resolve(".cache/youlauncher"), dirs.cacheDir)
+        assertEquals(home.resolve(".local/share/youlauncher"), AppDirs.linuxPaths(home, emptyMap()).root)
+    }
+
     @Test
     fun `offline uuid matches the server algorithm`() {
         // Известное значение: офлайн-UUID ника Notch.

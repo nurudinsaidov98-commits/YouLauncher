@@ -8,13 +8,19 @@ import app.youlauncher.core.mojang.JavaVersionRef
 import app.youlauncher.core.mojang.RuleEnv
 import app.youlauncher.data.download.Downloader
 import app.youlauncher.data.mojang.MojangApi
+import app.youlauncher.data.system.runCapturedProcess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
@@ -69,7 +75,13 @@ class JavaManager(
     /** Демо и скриншоты: выдуманные установки Java вместо найденных на этом компьютере (в путях было бы имя пользователя). */
     private val demo: Boolean = false,
 ) {
-    private val exeName = if (RuleEnv.currentOsName() == "windows") "javaw.exe" else "java"
+    private val windows = RuleEnv.currentOsName() == "windows"
+    private val runtimeInstalls = ConcurrentHashMap<String, Mutex>()
+
+    private fun javaExecutable(bin: Path): Path? {
+        val names = if (windows) listOf("javaw.exe", "java.exe") else listOf("java")
+        return names.asSequence().map(bin::resolve).firstOrNull { it.isRegularFile() && (windows || Files.isExecutable(it)) }
+    }
 
     fun platformKey(): String {
         val env = RuleEnv()
@@ -85,12 +97,14 @@ class JavaManager(
     /** Уже скачанный рантайм Mojang для компонента. */
     fun installedMojang(component: String): JavaInstall? {
         val home = runtimeDir(component)
-        val exe = home.resolve("bin").resolve(exeName)
-        if (!exe.exists()) return null
+        if (RuleEnv.currentOsName() == "linux" && !home.resolve(".youlauncher-version").exists()) return null
         return describe(home, JavaSource.Mojang)?.copy(component = component)
     }
 
-    suspend fun ensureMojangRuntime(ref: JavaVersionRef, onProgress: (Float?, String) -> Unit = { _, _ -> }): JavaInstall = coroutineScope {
+    suspend fun ensureMojangRuntime(ref: JavaVersionRef, onProgress: (Float?, String) -> Unit = { _, _ -> }): JavaInstall =
+        runtimeInstalls.computeIfAbsent(ref.component) { Mutex() }.withLock { installMojangRuntime(ref, onProgress) }
+
+    private suspend fun installMojangRuntime(ref: JavaVersionRef, onProgress: (Float?, String) -> Unit): JavaInstall = coroutineScope {
         installedMojang(ref.component)?.let { if (it.major == ref.majorVersion || ref.majorVersion == 0) return@coroutineScope it }
         val index = api.javaRuntimes()
         val entry = index[platformKey()]?.get(ref.component)?.firstOrNull()
@@ -98,19 +112,32 @@ class JavaManager(
         val manifestText = api.fetchText(entry.manifest.url)
         entry.manifest.sha1?.let { check(Downloader.sha1(manifestText.byteInputStream()).equals(it, true)) { "SHA-1 манифеста Java не совпал" } }
         val manifest = YouLauncherJson.decodeFromString(JavaRuntimeManifest.serializer(), manifestText)
-        val home = runtimeDir(ref.component)
+        val home = runtimeDir(ref.component).toAbsolutePath().normalize()
+        fun runtimePath(relative: String): Path = home.resolve(relative).normalize().also {
+            check(!Path.of(relative).isAbsolute && it != home && it.startsWith(home)) { "Invalid Java runtime path: $relative" }
+        }
         withContext(Dispatchers.IO) {
-            manifest.files.filter { it.value.type == "directory" }.keys.forEach { Files.createDirectories(home.resolve(it)) }
+            Files.deleteIfExists(home.resolve(".youlauncher-version"))
+            manifest.files.filter { it.value.type == "directory" }.keys.forEach { Files.createDirectories(runtimePath(it)) }
         }
         val tasks = manifest.files.filter { it.value.type == "file" }.mapNotNull { (path, f) ->
             val raw = f.downloads?.raw ?: return@mapNotNull null
-            FileTask(raw.url, home.resolve(path), raw.sha1, raw.size)
+            FileTask(raw.url, runtimePath(path), raw.sha1, raw.size)
         }
         val downloader = downloaderFactory()
         val watcher = launch { downloader.progress.collectLatest { onProgress(it.fraction, "${it.doneFiles}/${it.totalFiles}") } }
         try { downloader.downloadAll(tasks) } finally { watcher.cancel() }
         withContext(Dispatchers.IO) {
-            manifest.files.filter { it.value.executable }.keys.forEach { home.resolve(it).toFile().setExecutable(true) }
+            manifest.files.filter { it.value.executable }.keys.forEach { path ->
+                val executable = runtimePath(path)
+                check(executable.toFile().setExecutable(true) || Files.isExecutable(executable)) { "Cannot make Java executable: $path" }
+            }
+            if (RuleEnv.currentOsName() != "windows") {
+                manifest.files.filterValues { it.type == "link" }.forEach { (path, file) ->
+                    installRuntimeLink(home, runtimePath(path), Path.of(requireNotNull(file.target)))
+                }
+            }
+            check(javaExecutable(home.resolve("bin")) != null) { "Java runtime does not contain an executable launcher" }
             home.resolve(".youlauncher-version").writeText(entry.version.name)
         }
         installedMojang(ref.component) ?: error("Java ${ref.component} не установилась")
@@ -121,12 +148,16 @@ class JavaManager(
         if (demo) return@withContext demoInstalls
         val homes = mutableSetOf<Path>()
         System.getenv("JAVA_HOME")?.let { homes.add(Path.of(it)) }
-        System.getenv("PATH")?.split(java.io.File.pathSeparator)?.forEach { p ->
-            runCatching { Path.of(p) }.getOrNull()?.takeIf { it.resolve(exeName).exists() || it.resolve("java.exe").exists() }?.let { homes.add(it.parent) }
+        System.getenv("PATH")?.split(java.io.File.pathSeparator)?.filter { it.isNotBlank() }?.forEach { p ->
+            runCatching {
+                val bin = Path.of(p).toAbsolutePath().normalize()
+                javaExecutable(bin)?.toRealPath()?.parent?.parent
+            }.getOrNull()?.let { homes.add(it) }
         }
         val roots = listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)"), System.getenv("ProgramW6432"))
             .flatMap { pf -> listOf("Java", "Eclipse Adoptium", "Eclipse Foundation", "Zulu", "Microsoft", "Amazon Corretto", "BellSoft", "AdoptOpenJDK", "Semeru").map { Path.of(pf, it) } } +
-            listOf(Path.of(System.getProperty("user.home"), ".jdks"), Path.of(System.getProperty("user.home"), ".gradle", "jdks"), dirs.runtimesDir)
+            listOf(Path.of(System.getProperty("user.home"), ".jdks"), Path.of(System.getProperty("user.home"), ".gradle", "jdks"), dirs.runtimesDir) +
+            if (RuleEnv.currentOsName() == "linux") listOf(Path.of("/usr/lib/jvm")) else emptyList()
         for (root in roots) {
             if (!root.isDirectory()) continue
             runCatching { root.listDirectoryEntries() }.getOrDefault(emptyList()).filter { it.isDirectory() }.forEach { homes.add(it) }
@@ -134,14 +165,12 @@ class JavaManager(
         extra.forEach { runCatching { homes.add(Path.of(it)) } }
         homes.mapNotNull { home ->
             val source = sourceOf(home)
-            describe(home, source)
+            if (source == JavaSource.Mojang && RuleEnv.currentOsName() == "linux") installedMojang(home.name) else describe(home, source)
         }.distinctBy { it.home.toAbsolutePath().normalize() }.sortedByDescending { it.major }
     }
 
     fun describe(home: Path, source: JavaSource): JavaInstall? {
-        val exe = home.resolve("bin").resolve(exeName).takeIf { it.isRegularFile() }
-            ?: home.resolve("bin").resolve("java.exe").takeIf { it.isRegularFile() }
-            ?: return null
+        val exe = javaExecutable(home.resolve("bin")) ?: return null
         val release = home.resolve("release")
         val props = if (release.exists()) runCatching {
             release.readLines().mapNotNull { l -> l.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1].trim('"') } }.toMap()
@@ -167,8 +196,15 @@ class JavaManager(
 
     /** Проверка выбранной вручную Java: существует ли и какой версии. */
     fun inspect(executable: Path): JavaInstall? {
-        val home = executable.parent?.parent ?: return null
-        return describe(home, JavaSource.Custom)?.copy(executable = executable)
+        val candidate = executable.toAbsolutePath().normalize()
+        if (!candidate.isRegularFile() || (!windows && !Files.isExecutable(candidate))) return null
+        val resolved = runCatching { candidate.toRealPath() }.getOrNull() ?: return null
+        val home = resolved.parent?.parent ?: return null
+        val install = describe(home, JavaSource.Custom) ?: return null
+        val validExecutable = if (windows) {
+            resolved.name.equals("javaw.exe", ignoreCase = true) || resolved.name.equals("java.exe", ignoreCase = true)
+        } else resolved == runCatching { install.executable.toRealPath() }.getOrNull()
+        return install.takeIf { validExecutable }?.copy(executable = candidate)
     }
 
     /**
@@ -178,23 +214,39 @@ class JavaManager(
     suspend fun verify(install: JavaInstall): JavaCheck = withContext(Dispatchers.IO) {
         val console = install.executable.resolveSibling(if (RuleEnv.currentOsName() == "windows") "java.exe" else "java")
         val exe = if (console.exists()) console else install.executable
-        runCatching {
-            val p = ProcessBuilder(exe.toString(), "-version").redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readText()
-            if (!p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)) {
-                p.destroyForcibly()
-                return@runCatching JavaCheck(false, "timeout")
+        try {
+            var firstLine = ""
+            val exit = runCapturedProcess(ProcessBuilder(exe.toString(), "-version"), Duration.ofSeconds(15)) { reader ->
+                firstLine = reader.lineSequence().map(String::trim).firstOrNull(JavaChecks::isVersionLine).orEmpty()
             }
-            JavaCheck(p.exitValue() == 0, JavaChecks.firstLine(out))
-        }.getOrElse { JavaCheck(false, it.message ?: it::class.simpleName.orEmpty()) }
+            if (exit == null) JavaCheck(false, "timeout") else JavaCheck(exit == 0, firstLine)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JavaCheck(false, e.message ?: e::class.simpleName.orEmpty())
+        }
     }
+}
+
+internal fun installRuntimeLink(home: Path, link: Path, target: Path) {
+    check(!target.isAbsolute && link.parent.resolve(target).normalize().startsWith(home)) {
+        "Invalid Java runtime link: $link -> $target"
+    }
+    Files.createDirectories(link.parent)
+    if (Files.isSymbolicLink(link)) {
+        if (Files.readSymbolicLink(link) == target) return
+        Files.delete(link)
+    }
+    Files.createSymbolicLink(link, target)
 }
 
 data class JavaCheck(val ok: Boolean, val output: String)
 
 object JavaChecks {
     /** Первая содержательная строка вывода `java -version`, например `openjdk version "21.0.7" 2025-04-15 LTS`. */
-    fun firstLine(output: String): String = output.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("Picked up") }.orEmpty()
+    fun firstLine(output: String): String = output.lineSequence().map(String::trim).firstOrNull(::isVersionLine).orEmpty()
+
+    internal fun isVersionLine(line: String): Boolean = line.isNotEmpty() && !line.startsWith("Picked up")
 
     /** Какая Java нужна версии игры, если в version JSON нет поля javaVersion (очень старые версии). */
     fun requiredMajor(gameVersion: String): Int {

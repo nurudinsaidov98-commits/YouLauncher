@@ -242,6 +242,7 @@ fun JavaManagerSection(globalPath: String?, onGlobal: (String?) -> Unit) {
         }
     }
 
+    if (!graph.windows) return
     SettingLabel(stringResource(Res.string.java_download_title))
     Text(stringResource(Res.string.java_download_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

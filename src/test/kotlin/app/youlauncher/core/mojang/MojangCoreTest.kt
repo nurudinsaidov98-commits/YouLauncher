@@ -150,8 +150,12 @@ class MojangCoreTest {
         assertTrue(merged.arguments!!.game.isNotEmpty())
     }
 
+    private val windows = RuleEnv.currentOsName() == "windows"
+    private val javaExecutable = if (windows) "javaw.exe" else "java"
+    private val classpath = listOf("a.jar", "b.jar").joinToString(java.io.File.pathSeparator)
+
     private fun spec(version: VersionJson, server: String? = null, w: Int? = null) = LaunchSpec(
-        version = version, versionName = version.id, javaExecutable = "javaw.exe", javaMajor = 25, classpath = "a.jar;b.jar",
+        version = version, versionName = version.id, javaExecutable = javaExecutable, javaMajor = 25, classpath = classpath,
         nativesDir = "N", librariesDir = "L", gameDir = "G", assetsRoot = "A", assetIndexName = "34", gameAssets = "A",
         account = LaunchAccount("Steve", "b50ad385-829d-3141-a216-7e7d7539ba7f", "SECRETTOKEN123", "legacy"),
         minMemoryMb = 1024, maxMemoryMb = 4096, preset = JvmPreset.None, width = w, height = w?.let { 720 },
@@ -161,11 +165,13 @@ class MojangCoreTest {
     @Test
     fun `modern launch command`() {
         val cmd = LaunchCommandBuilder.build(spec(Fixtures.parse(Fixtures.modern)))
-        assertEquals("javaw.exe", cmd.first())
+        assertEquals(javaExecutable, cmd.first())
         assertTrue("-Xmx4096M" in cmd && "-Xms1024M" in cmd)
-        assertTrue("-XX:+UseZGC" in cmd && "-XX:+AlwaysPreTouch" in cmd && "-Xmx4G" !in cmd)
+        assertTrue("-XX:+AlwaysPreTouch" in cmd && "-Xmx4G" !in cmd)
+        assertEquals(windows, "-XX:+UseZGC" in cmd)
+        assertEquals(windows, "-XX:HeapDumpPath=MojangTricks.heapdump" in cmd)
         assertTrue("-Djava.library.path=N/java" in cmd)
-        assertEquals("a.jar;b.jar", cmd[cmd.indexOf("-cp") + 1])
+        assertEquals(classpath, cmd[cmd.indexOf("-cp") + 1])
         val main = cmd.indexOf("net.minecraft.client.main.Main")
         assertTrue(main > cmd.indexOf("-cp"))
         assertEquals("Steve", cmd[cmd.indexOf("--username") + 1])

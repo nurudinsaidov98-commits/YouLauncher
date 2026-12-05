@@ -105,10 +105,10 @@
     <string name="style_fidelity">Fidelity</string>
     <string name="style_content">Content</string>
     <string name="cf_key_title">CurseForge API key</string>
-    <string name="cf_key_body">CurseForge opens its official API only with a personal key. Get a free key on console.curseforge.com and paste it here. The key is checked and stored in Windows Credential Manager, never in files.</string>
+    <string name="cf_key_body">CurseForge opens its official API only with a personal key. Get a free key on console.curseforge.com and paste it here. The key is checked and stored in the system credential store, never in files.</string>
     <string name="cf_key_env">Using the key from the %1$s environment variable.</string>
     <string name="cf_key_label">API key</string>
-    <string name="cf_key_stored">Key saved in Windows Credential Manager</string>
+    <string name="cf_key_stored">Key saved in the system credential store</string>
     <string name="cf_key_saved">Key checked and saved. CurseForge is ready.</string>
     <string name="cf_key_invalid">The key did not work: %1$s</string>
     <string name="cf_key_save">Check and save</string>

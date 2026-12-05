@@ -187,7 +187,9 @@ fun InstanceMenu(instance: Instance, busy: Boolean, offset: DpOffset, onDismiss:
         DropdownMenuItem(text = { Text(stringResource(Res.string.menu_rename)) }, leadingIcon = { Icon(Symbols.Edit, null) }, onClick = { onAction(InstanceAction.Rename) })
         DropdownMenuItem(text = { Text(stringResource(Res.string.menu_duplicate)) }, leadingIcon = { Icon(Symbols.ContentCopy, null) }, onClick = { onAction(InstanceAction.Duplicate) })
         DropdownMenuItem(text = { Text(stringResource(Res.string.menu_open_folder)) }, leadingIcon = { Icon(Symbols.FolderOpen, null) }, onClick = { onAction(InstanceAction.Folder) })
-        DropdownMenuItem(text = { Text(stringResource(Res.string.menu_shortcut)) }, leadingIcon = { Icon(Symbols.SwitchAccessShortcut, null) }, onClick = { onAction(InstanceAction.Shortcut) })
+        if (app.youlauncher.core.mojang.RuleEnv.currentOsName() == "windows") {
+            DropdownMenuItem(text = { Text(stringResource(Res.string.menu_shortcut)) }, leadingIcon = { Icon(Symbols.SwitchAccessShortcut, null) }, onClick = { onAction(InstanceAction.Shortcut) })
+        }
         HorizontalDivider()
         DropdownMenuItem(
             text = { Text(stringResource(Res.string.menu_delete), color = MaterialTheme.colorScheme.error) },

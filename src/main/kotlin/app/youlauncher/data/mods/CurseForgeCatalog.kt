@@ -257,11 +257,12 @@ class CurseForgeKey(
     private val store: SecretStore,
     private val env: () -> String? = { System.getenv(CurseForgeCatalog.KEY_ENV) },
     private val builtIn: () -> String? = { BuildSecrets.curseForgeKey },
+    loadOnInit: Boolean = true,
 ) {
     private val _source = MutableStateFlow(KeySource.None)
     val source: StateFlow<KeySource> = _source.asStateFlow()
 
-    init { current() }
+    init { if (loadOnInit) current() }
 
     fun current(): String? {
         fun String?.clean() = this?.trim()?.takeIf { it.isNotEmpty() }

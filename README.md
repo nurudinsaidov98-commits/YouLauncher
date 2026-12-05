@@ -35,11 +35,23 @@
 
 ---
 
+## Linux · Ubuntu 24.04 (amd64)
+
+Download the `.deb` and its `.sha256` file from [GitHub Releases](../../releases/latest). Verify the download with `sha256sum -c <file>.deb.sha256`, install it with `sudo apt install ./<file>.deb`, then open **YouLauncher** from the app menu. The package includes Java for the launcher, and YouLauncher installs the Java runtime Minecraft needs. Apply updates by installing the newer package.
+
+Скачайте `.deb` и файл `.sha256` из [GitHub Releases](../../releases/latest). Проверьте скачанный пакет командой `sha256sum -c <файл>.deb.sha256`, установите его командой `sudo apt install ./<файл>.deb` и откройте **YouLauncher** из меню приложений. Для обновления установите более новый пакет поверх текущего.
+
+The Ubuntu build supports Vanilla and Fabric. Saved online sessions require an unlocked Secret Service keyring, such as GNOME Keyring. Microsoft sign-in is available in builds configured with an approved client ID. Horizon, Discord activity, instance shortcuts and the one-click Temurin installer are Windows features.
+
+Данные лаунчера по умолчанию хранятся в `~/.local/share/youlauncher`, а кэш — в `~/.cache/youlauncher`. Лаунчер учитывает `XDG_DATA_HOME` и `XDG_CACHE_HOME`. Команда `sudo apt remove youlauncher` сохраняет миры и настройки. Для сохранения онлайн-сессий нужна разблокированная связка ключей Secret Service. Вход Microsoft доступен в сборках с одобренным ID приложения.
+
+Build on Ubuntu with JDK 21, `fakeroot` and `dpkg-dev` using `./gradlew packageDeb`.
+
 ## 🌍 English
 
 ### A launcher that feels like a modern Android app
 
-**YouLauncher** is a Minecraft: Java Edition launcher for Windows with a **complete Material 3 Expressive integration**. Not a theme on top of an old interface: every button, card, menu, indicator and transition is a native M3 Expressive component that springs, morphs and reacts to you. Colors are generated dynamically from a single seed, from your wallpaper or from the version you are about to play, and you can recolor every single element.
+**YouLauncher** is a Minecraft: Java Edition launcher for Windows and Ubuntu with a **complete Material 3 Expressive integration**. Buttons, cards, menus, indicators and transitions use M3 Expressive components. Colors can follow your wallpaper, the game version or a color you choose.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/cards/features-en-light.png">
@@ -233,7 +245,7 @@ Launch arguments: `YouLauncher.exe --launch <instance-id>` starts an instance ri
 
 ### Лаунчер, который ощущается как современное Android-приложение
 
-**YouLauncher** — лаунчер Minecraft: Java Edition для Windows с **полной интеграцией Material 3 Expressive**. Это не тема поверх старого интерфейса: каждая кнопка, карточка, меню, индикатор и переход — родной компонент M3 Expressive, который пружинит, меняет форму и откликается на каждое действие. Цвета строятся динамически из одного цвета, из ваших обоев или из версии игры, а перекрасить можно любой элемент.
+**YouLauncher** — лаунчер Minecraft: Java Edition для Windows и Ubuntu с **полной интеграцией Material 3 Expressive**. Кнопки, карточки, меню, индикаторы и переходы используют компоненты M3 Expressive. Палитра может подстраиваться под обои, версию игры или выбранный вами цвет.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/cards/features-ru-light.png">

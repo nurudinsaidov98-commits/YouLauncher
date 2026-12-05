@@ -11,6 +11,7 @@ import app.youlauncher.resources.Res
 import app.youlauncher.resources.account_removed
 import app.youlauncher.resources.accounts_session_expired
 import app.youlauncher.resources.accounts_session_ok
+import app.youlauncher.resources.accounts_store_error
 import app.youlauncher.resources.ely_signed_in
 import app.youlauncher.resources.offline_added
 import app.youlauncher.ui.ViewModel
@@ -76,14 +77,22 @@ class AccountsViewModel(
     fun setActive(id: String) = graph.accounts.setActive(id)
 
     fun remove(account: Account) = scope.launch {
-        graph.accounts.remove(account.id)
-        graph.messenger.show(Res.string.account_removed, account.username)
+        try {
+            graph.accounts.remove(account.id)
+            graph.messenger.show(Res.string.account_removed, account.username)
+        } catch (e: java.io.IOException) {
+            graph.messenger.show(Res.string.accounts_store_error, e.message.orEmpty(), error = true)
+        }
     }
 
     fun refresh(account: Account) = scope.launch {
-        val ok = graph.accounts.refresh(account.id)
-        if (ok) graph.messenger.show(Res.string.accounts_session_ok, account.username)
-        else graph.messenger.show(Res.string.accounts_session_expired, account.username, error = true)
+        try {
+            val ok = graph.accounts.refresh(account.id)
+            if (ok) graph.messenger.show(Res.string.accounts_session_ok, account.username)
+            else graph.messenger.show(Res.string.accounts_session_expired, account.username, error = true)
+        } catch (e: java.io.IOException) {
+            graph.messenger.show(Res.string.accounts_store_error, e.message.orEmpty(), error = true)
+        }
     }
 
     fun updateEly(transform: (ElyForm) -> ElyForm) = _ely.update { transform(it).copy(error = null) }
@@ -128,7 +137,12 @@ class AccountsViewModel(
                 return@launch
             }
             _ms.value = MsLogin.Code(code)
-            when (val result = graph.accounts.loginMicrosoft(code)) {
+            val result = try {
+                graph.accounts.loginMicrosoft(code)
+            } catch (e: java.io.IOException) {
+                AuthResult.Failure(e.message.orEmpty())
+            }
+            when (result) {
                 is AuthResult.Success -> {
                     graph.accounts.setActive(result.account.id)
                     graph.messenger.show(Res.string.ely_signed_in, result.account.username)

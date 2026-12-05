@@ -1,0 +1,180 @@
+name: Linux
+
+on:
+  push:
+    branches: [main, linux-beta]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      ALSOFT_DRIVERS: "null"
+      YOULAUNCHER_UPDATE_REPO: ${{ github.repository }}
+      YOULAUNCHER_MS_CLIENT_ID: ${{ vars.YOULAUNCHER_MS_CLIENT_ID || secrets.YOULAUNCHER_MS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Linux build and test dependencies
+        id: dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot dpkg-dev desktop-file-utils xvfb xauth libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers vulkan-tools gnome-keyring dbus libglib2.0-bin
+      - name: Run tests on Ubuntu
+        id: tests
+        run: xvfb-run -a ./gradlew test --no-daemon
+      - name: Build Debian package
+        id: package
+        if: "!cancelled() && (success() || steps.tests.outcome == 'failure')"
+        run: ./gradlew packageDeb --no-daemon
+      - name: Print jpackage diagnostics
+        if: failure() && steps.package.outcome == 'failure'
+        run: |
+          if [[ -d build/compose/logs/packageDeb ]]; then
+            find build/compose/logs/packageDeb -type f -print -exec tail -n 100 {} \;
+          fi
+      - name: Install, start and remove the Debian package
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        run: |
+          shopt -s nullglob
+          packages=(build/compose/binaries/main/deb/*.deb)
+          test "${#packages[@]}" -eq 1
+          package="${packages[0]}"
+          mkdir -p build/linux-artifacts
+          dpkg-deb --info "$package" | tee build/linux-artifacts/debian-package.txt
+          test "$(dpkg-deb -f "$package" Package)" = youlauncher
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          depends="$(dpkg-deb -f "$package" Depends)"
+          [[ "$depends" == *libsecret-1-0* && "$depends" == *xdg-utils* && "$depends" == *gnome-menus* && "$depends" == *libgl1* && "$depends" == *libvulkan1* ]]
+          version="$(dpkg-deb -f "$package" Version)"
+          dpkg --validate-version "$version"
+          version="${version%-1}"
+          if [[ "$version" == *~* ]]; then
+            dpkg --compare-versions "$version" lt "${version%%~*}"
+          fi
+          version="${version/\~/-}"
+          asset="YouLauncher-$version-linux-amd64.deb"
+          cp "$package" "build/linux-artifacts/$asset"
+          (cd build/linux-artifacts && sha256sum "$asset" > "$asset.sha256")
+
+          trap 'sudo apt-get remove -y youlauncher' EXIT
+          sudo env XDG_UTILS_DEBUG_LEVEL=2 apt-get install -y --no-install-recommends "$PWD/$package"
+          installed="$(dpkg-query -L youlauncher)"
+          launcher="$(awk '/\/bin\/YouLauncher$/ { print }' <<< "$installed")"
+          desktop="$(awk '/\/youlauncher-YouLauncher\.desktop$/ { print }' <<< "$installed")"
+          if [[ ! -x "$launcher" || ! -f "$desktop" ]]; then
+            printf 'Installed paths:\n%s\n' "$installed"
+            exit 1
+          fi
+          menu_file="$(basename "$desktop")"
+          for menu_dir in /usr/local/share/applications /usr/share/applications; do
+            if [[ -f "$menu_dir/$menu_file" ]]; then
+              registered_desktop="$menu_dir/$menu_file"
+              break
+            fi
+          done
+          if [[ -z "${registered_desktop:-}" ]]; then
+            sudo cat /var/lib/dpkg/info/youlauncher.postinst
+            printf 'Missing system menu entry: %s\n' "$menu_file"
+            exit 1
+          fi
+          desktop-file-validate "$registered_desktop"
+
+          export XDG_DATA_HOME="$RUNNER_TEMP/ЮЛ Data"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/ЮЛ Cache"
+          export JAVA_TOOL_OPTIONS="-Dyoulauncher.demo=true -Dyoulauncher.benchNavigation=$RUNNER_TEMP/youlauncher-ui.txt"
+          timeout 120s xvfb-run -a "$launcher" 2>&1 | tee build/linux-artifacts/launcher-smoke.log
+          cp "$RUNNER_TEMP/youlauncher-ui.txt" build/linux-artifacts/navigation-smoke.txt
+          test -s build/linux-artifacts/navigation-smoke.txt
+          test -d "$XDG_DATA_HOME/youlauncher/instances"
+          test -d "$XDG_CACHE_HOME/youlauncher"
+          touch "$XDG_DATA_HOME/youlauncher/keep-on-uninstall"
+          sudo apt-get remove -y youlauncher
+          trap - EXIT
+          test ! -e "$launcher"
+          test ! -e "$registered_desktop"
+          test -f "$XDG_DATA_HOME/youlauncher/keep-on-uninstall"
+      - name: Verify Secret Service across launcher processes
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
+        run: |
+          dbus-run-session -- bash -euo pipefail <<'KEYRING'
+          export XDG_DATA_HOME="$RUNNER_TEMP/youlauncher-keyring-data"
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          mkdir -p "$XDG_DATA_HOME"
+          keyring_control="$XDG_RUNTIME_DIR/keyring"
+          mkdir -m 700 "$keyring_control"
+          unlock_keyring() {
+            printf '%s' 'ci-test-keyring' | gnome-keyring-daemon --unlock --components=secrets --control-directory="$keyring_control" "$@"
+          }
+          keyring_locked() {
+            gdbus call --session --dest org.freedesktop.secrets --object-path "$collection" \
+              --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked
+          }
+          verify_keyring() {
+            ./gradlew :tools:verifyLinuxSecret --no-daemon -PsecretPhase="$1"
+          }
+          call_secret_service() {
+            gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets \
+              --method "org.freedesktop.Secret.Service.$1" "$2"
+          }
+          unlock_keyring
+          verify_keyring write
+          verify_keyring update
+          collection="$(call_secret_service ReadAlias default | cut -d"'" -f2)"
+          [[ "$collection" == /org/freedesktop/secrets/collection/* ]]
+          call_secret_service Lock "['$collection']"
+          test "$(keyring_locked)" = '(<true>,)'
+          verify_keyring locked
+          # A new daemon unlocks the same persistent collection using its test password.
+          unlock_keyring --replace
+          test "$(keyring_locked)" = '(<false>,)'
+          verify_keyring delete
+          verify_keyring read
+          KEYRING
+      - name: Launch Vanilla and Fabric with Sodium
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          shopt -s nullglob
+          lavapipe=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test "${#lavapipe[@]}" -eq 1
+          export VK_DRIVER_FILES="${lavapipe[0]}"
+          xvfb-run -a vulkaninfo --summary
+          xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew :tools:verifyLaunch --no-daemon \
+            -Pversions=latest,fabric:1.21.1+sodium -Preport=build/linux-artifacts/minecraft-smoke.md \
+            -PverifyHome="$RUNNER_TEMP/YouLauncher-verify" -PverifyTimeoutMinutes=12
+      - name: Upload verified Debian package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouLauncher-linux-amd64
+          path: |
+            build/linux-artifacts/*.deb
+            build/linux-artifacts/*.deb.sha256
+          if-no-files-found: error
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-verification
+          path: |
+            build/reports/tests
+            build/compose/logs/packageDeb
+            build/linux-artifacts/*.txt
+            build/linux-artifacts/*.log
+            build/linux-artifacts/*.md

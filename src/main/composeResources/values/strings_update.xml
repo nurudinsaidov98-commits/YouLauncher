@@ -16,4 +16,5 @@
     <string name="update_ready">Version %1$s is downloaded and verified. YouLauncher will close, update and start again.</string>
     <string name="update_install">Update and restart</string>
     <string name="update_failed">Failed: %1$s</string>
+    <string name="update_release_page">Open release page</string>
 </resources>

@@ -49,6 +49,8 @@ class UpdateCenter(
             )
     }
 
+    fun openRelease(info: UpdateInfo) = openPage(info.pageUrl)
+
     fun download(info: UpdateInfo) = scope.launch {
         _state.value = UpdateState.Downloading(info, 0f)
         val watcher = launch { downloadProgress.collectLatest { p -> _state.value = UpdateState.Downloading(info, p) } }
