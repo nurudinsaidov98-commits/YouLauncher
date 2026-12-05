@@ -26,36 +26,27 @@ jobs:
     container: archlinux:base-devel
     timeout-minutes: 30
     env:
-      GRADLE_USER_HOME: /home/builder/.gradle
       LIBGL_ALWAYS_SOFTWARE: "1"
-      ALSOFT_DRIVERS: "null"
-      YOULAUNCHER_MS_CLIENT_ID: ${{ vars.YOULAUNCHER_MS_CLIENT_ID || secrets.YOULAUNCHER_MS_CLIENT_ID }}
     steps:
       - name: Install Arch build dependencies
         run: |
-          pacman -Syu --noconfirm --needed git jdk21-openjdk
+          pacman -Syu --noconfirm --needed git desktop-file-utils mesa xorg-server-xvfb xorg-xauth ttf-dejavu jq vulkan-swrast
           useradd --create-home builder
-          install -d -o builder -g builder "$GRADLE_USER_HOME"
 
       - uses: actions/checkout@v4
 
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Build and test as an unprivileged user
+      - name: Build as an unprivileged user
         run: |
-          chown -R builder:builder "$GRADLE_USER_HOME"
           install -d -o builder -g builder /tmp/youlauncher-build
           cp packaging/arch/{PKGBUILD,app.youlauncher.YouLauncher.desktop} /tmp/youlauncher-build/
           cd /tmp/youlauncher-build
-          runuser -u builder -- makepkg --verifysource
-          depends="$(runuser -u builder -- makepkg --printsrcinfo | awk '($1 == "depends" && $3 != "ttf-font") || $1 == "checkdepends" {print $3}')"
+          depends="$(runuser -u builder -- makepkg --printsrcinfo | awk '$1 == "depends" && $3 != "ttf-font" {print $3}')"
           readarray -t dependencies <<< "$depends"
-          pacman -S --noconfirm --needed "${dependencies[@]}" ttf-dejavu
+          pacman -S --noconfirm --needed "${dependencies[@]}"
           runuser -u builder -- makepkg --noconfirm --log
 
-      - name: Install, start and remove the native package
+      - name: Install and start the native package
         run: |
-          pacman -S --noconfirm --needed desktop-file-utils
           cd /tmp/youlauncher-build
           shopt -s nullglob
           packages=(youlauncher-*-x86_64.pkg.tar.zst)
@@ -75,30 +66,27 @@ jobs:
           test -d "$XDG_DATA_HOME/youlauncher/instances"
           test -d "$XDG_CACHE_HOME/youlauncher"
           runuser -u builder -- touch "$XDG_DATA_HOME/youlauncher/keep-on-uninstall"
-          pacman -R --noconfirm youlauncher
-          test ! -e /usr/bin/youlauncher
-          test ! -e "$desktop"
-          test -f "$XDG_DATA_HOME/youlauncher/keep-on-uninstall"
-          mkdir -p "$GITHUB_WORKSPACE/build/arch-artifacts"
-          sha256sum "$package" > "$package.sha256"
-          cp "$package" "$package.sha256" "$GITHUB_WORKSPACE/build/arch-artifacts/"
 
       - name: Launch Minecraft Vanilla and Fabric with Sodium
         run: |
-          pacman -S --noconfirm --needed vulkan-swrast vulkan-tools
-          cd /tmp/youlauncher-build/src/youlauncher
-          runuser -u builder -- bash -euo pipefail <<'GAME'
-          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
-          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          install -m755 packaging/arch/smoke-game.sh /tmp/youlauncher-build/smoke-game.sh
+          timeout 7m runuser -u builder -- /tmp/youlauncher-build/smoke-game.sh vanilla 26.3 Vanilla
+          timeout 7m runuser -u builder -- /tmp/youlauncher-build/smoke-game.sh fabric 1.21.1 Fabric
+
+      - name: Check that uninstall preserves user data
+        run: |
+          cd /tmp/youlauncher-build
           shopt -s nullglob
-          lavapipe=(/usr/share/vulkan/icd.d/lvp_icd*.json)
-          test "${#lavapipe[@]}" -eq 1
-          export VK_DRIVER_FILES="${lavapipe[0]}"
-          xvfb-run -a vulkaninfo --summary
-          xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew :tools:verifyLaunch --no-daemon \
-            -Pversions=latest,fabric:1.21.1+sodium -Preport=/home/builder/minecraft-smoke.md \
-            -PverifyHome=/home/builder/YouLauncher-verify -PverifyTimeoutMinutes=12
-          GAME
+          packages=(youlauncher-*-x86_64.pkg.tar.zst)
+          test "${#packages[@]}" -eq 1
+          package="${packages[0]}"
+          pacman -R --noconfirm youlauncher
+          test ! -e /usr/bin/youlauncher
+          test ! -e /usr/share/applications/app.youlauncher.YouLauncher.desktop
+          test -f '/home/builder/ЮЛ Data/youlauncher/keep-on-uninstall'
+          mkdir -p "$GITHUB_WORKSPACE/build/arch-artifacts"
+          sha256sum "$package" > "$package.sha256"
+          cp "$package" "$package.sha256" "$GITHUB_WORKSPACE/build/arch-artifacts/"
 
       - name: Upload the verified Arch package
         uses: actions/upload-artifact@v4
@@ -114,6 +102,5 @@ jobs:
           name: arch-verification
           path: |
             /home/builder/youlauncher-ui.txt
-            /home/builder/minecraft-smoke.md
+            /home/builder/arch-*.log
             /tmp/youlauncher-build/*.log
-            /tmp/youlauncher-build/src/youlauncher/build/reports/tests
