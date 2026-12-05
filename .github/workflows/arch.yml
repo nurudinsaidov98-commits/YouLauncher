@@ -57,11 +57,13 @@ jobs:
           desktop=/usr/share/applications/app.youlauncher.YouLauncher.desktop
           desktop-file-validate "$desktop"
           test -f /usr/share/icons/hicolor/512x512/apps/app.youlauncher.YouLauncher.png
-          test "$(command -v youlauncher)" = /usr/bin/youlauncher
+          launcher="$(command -v youlauncher)"
+          echo "Launcher on PATH: $launcher"
+          test "$(readlink -f "$launcher")" = /opt/youlauncher/bin/YouLauncher
           export XDG_DATA_HOME='/home/builder/ЮЛ Data'
           export XDG_CACHE_HOME='/home/builder/ЮЛ Cache'
           export JAVA_TOOL_OPTIONS='-Dyoulauncher.demo=true -Dyoulauncher.benchNavigation=/home/builder/youlauncher-ui.txt'
-          timeout 120s runuser -u builder -- xvfb-run -a youlauncher
+          timeout 120s runuser -u builder -- xvfb-run -a youlauncher 2>&1 | tee /tmp/youlauncher-build/launcher-smoke.log
           test -s /home/builder/youlauncher-ui.txt
           test -d "$XDG_DATA_HOME/youlauncher/instances"
           test -d "$XDG_CACHE_HOME/youlauncher"
