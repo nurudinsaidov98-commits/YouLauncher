@@ -10,6 +10,7 @@
 [![Download](https://img.shields.io/github/v/release/nurudinsaidov98-commits/YouLauncher?style=for-the-badge&label=Download&color=3a6a43)](../../releases/latest)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-2f5f8f?style=for-the-badge&logo=windows11&logoColor=white)
 [![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20amd64-814568?style=for-the-badge&logo=ubuntu&logoColor=white)](#youlauncher-on-linux)
+[![Arch Linux](https://img.shields.io/badge/Arch%20Linux-x86__64-236788?style=for-the-badge&logo=archlinux&logoColor=white)](#youlauncher-on-linux)
 ![Material 3 Expressive](https://img.shields.io/badge/Material%203-Expressive-8a4fff?style=for-the-badge&logo=materialdesign&logoColor=white)
 [![Horizon](https://img.shields.io/badge/Horizon-Minecraft%20in%20Rust-f0795a?style=for-the-badge)](#-new-in-130-minecraft-in-rust)
 [![License: MIT](https://img.shields.io/badge/License-MIT-e0a33a?style=for-the-badge)](LICENSE)
@@ -35,13 +36,14 @@
   <img alt="YouLauncher 1.3.1 comes to Linux. Ubuntu 24.04, amd64." src="docs/cards/linux-release-en-dark.png" width="100%">
 </picture>
 
-**Знакомый лаунчер на новом рабочем столе.** Первый стабильный Linux-выпуск рассчитан на Ubuntu 24.04 (amd64). Java для лаунчера входит в пакет. Проверены Vanilla 26.3 и Fabric 1.21.1 с Sodium.
+**Знакомый лаунчер на новом рабочем столе.** YouLauncher доступен для Ubuntu 24.04 и Arch Linux на x86‑64. Java для лаунчера входит в пакет. Проверены Vanilla 26.3 и Fabric 1.21.1 с Sodium.
 
-**A familiar launcher on a new desktop.** The first stable Linux release targets Ubuntu 24.04 (amd64) and includes Java for the launcher. Vanilla 26.3 and Fabric 1.21.1 with Sodium were tested.
+**A familiar launcher on a new desktop.** YouLauncher is available for Ubuntu 24.04 and Arch Linux on x86‑64. The packages bundle Java for the launcher. Vanilla 26.3 and Fabric 1.21.1 with Sodium were tested.
 
 <div align="center">
 
 **Ubuntu 24.04** · [Скачать / Download .deb](../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb) · [SHA-256](../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb.sha256) · [Установка / Install](../../releases/tag/v1.3.1)<br>
+**Arch Linux** · [Скачать / Download .pkg.tar.zst](../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst) · [SHA-256](../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst.sha256)<br>
 **Windows 10 / 11** · [Установщик / Installer](../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe) · [Портативная версия / Portable ZIP](../../releases/download/v1.3.1/YouLauncher-1.3.1-windows.zip)
 
 </div>
@@ -51,6 +53,22 @@
   <p align="center">
     <img src="docs/cards/linux-release-motion.gif" width="304" alt="The YouLauncher window stays in place as a springy Material 3 transition changes the desktop from Windows to Ubuntu.">
   </p>
+</details>
+
+<details>
+  <summary>Arch Linux · установка / installation</summary>
+
+Проверьте пакет и установите его через <code>pacman</code>. Verify the download and install it with <code>pacman</code>.
+
+```bash
+sha256sum -c youlauncher-1.3.1-1-x86_64.pkg.tar.zst.sha256
+sudo pacman -U ./youlauncher-1.3.1-1-x86_64.pkg.tar.zst
+```
+
+Откройте **YouLauncher** из меню приложений или командой `youlauncher`. При удалении через `sudo pacman -R youlauncher` миры и настройки сохраняются.
+
+Open **YouLauncher** from the app menu or run `youlauncher`. Removing the package with `sudo pacman -R youlauncher` keeps your worlds and settings. The [PKGBUILD](packaging/arch/PKGBUILD) is available in this repository.
+
 </details>
 
 <details>
@@ -199,7 +217,7 @@ Even installing YouLauncher looks like the launcher itself: a living background 
 
 ### 📥 Download
 
-For Ubuntu 24.04 (amd64), see the [Linux downloads](#youlauncher-on-linux).
+For Ubuntu 24.04 and Arch Linux on x86‑64, see the [Linux downloads](#youlauncher-on-linux).
 
 <table>
 <tr>
@@ -395,7 +413,7 @@ Launch arguments: `YouLauncher.exe --launch <instance-id>` starts an instance ri
 
 ### 📥 Скачать
 
-Пакет для Ubuntu 24.04 (amd64) доступен в [разделе Linux](#youlauncher-on-linux).
+Пакеты для Ubuntu 24.04 и Arch Linux на x86‑64 доступны в [разделе Linux](#youlauncher-on-linux).
 
 <table>
 <tr>

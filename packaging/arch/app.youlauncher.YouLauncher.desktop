@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=YouLauncher
+Comment=Unofficial Minecraft Java Edition launcher
+Comment[ru]=Неофициальный лаунчер Minecraft Java Edition
+Exec=youlauncher
+Icon=app.youlauncher.YouLauncher
+Terminal=false
+Categories=Game;
