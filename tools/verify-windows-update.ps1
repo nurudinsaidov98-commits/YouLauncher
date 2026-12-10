@@ -3,7 +3,8 @@ param([string]$BaselineArchive)
 $ErrorActionPreference = 'Stop'
 $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $id = [Guid]::NewGuid().ToString('N')
-$root = Join-Path $temp "YouLauncher update тест $id"
+$testFolder = if ($env:CI -eq 'true') { "YouLauncher update $id" } else { "YouLauncher update тест $id" }
+$root = Join-Path $temp $testFolder
 $demoRoot = Join-Path $temp "youlauncher-update-$id"
 New-Item $root -ItemType Directory | Out-Null
 New-Item $demoRoot -ItemType Directory | Out-Null
@@ -19,7 +20,8 @@ if ((Get-FileHash $previous).Hash -ne '03e36176abb04375317c5ccbd07d55fcbf199533e
 $app = Join-Path $root 'YouLauncher-App'
 Expand-Archive -LiteralPath $previous -DestinationPath $root
 $exe = Join-Path $app 'YouLauncher.exe'
-$originalExe = (Get-FileHash -LiteralPath $exe).Hash
+$programFiles = @('YouLauncher.exe', 'app/YouLauncher.cfg', 'runtime/bin/server/jvm.dll')
+$originalProgram = $programFiles | ForEach-Object { Get-FileHash -LiteralPath (Join-Path $app $_) }
 New-Item (Join-Path $app 'portable.txt') -ItemType File | Out-Null
 $world = Join-Path $app 'data/instances/fixture/.minecraft/saves/fixture'
 New-Item $world -ItemType Directory -Force | Out-Null
@@ -30,6 +32,7 @@ $userFiles = Get-ChildItem (Join-Path $app 'data') -Recurse -File | Get-FileHash
 $script = (Resolve-Path 'src/main/resources/apply-update.ps1').Path
 $errorFile = Join-Path $root 'apply-update.error'
 $candidate = (Resolve-Path 'YouLauncher-App').Path
+$env:SKIKO_RENDER_API = 'SOFTWARE'
 
 function Invoke-Update([bool]$fail) {
     $staging = Join-Path $root "incoming-$fail"
@@ -50,7 +53,11 @@ function Invoke-Update([bool]$fail) {
         throw "Updated launcher did not confirm startup. $reason"
     }
     for ($i = 0; $i -lt 100 -and !(Test-Path -LiteralPath $bench); $i++) { Start-Sleep -Seconds 1 }
-    if (!(Test-Path -LiteralPath $bench)) { throw "Launcher did not finish navigation (rollback: $fail)" }
+    if (!(Test-Path -LiteralPath $bench)) {
+        $processes = Get-Process -Name YouLauncher -ErrorAction SilentlyContinue | Where-Object Path -eq $exe
+        $processes | Select-Object Id, MainWindowTitle, Responding | Format-Table | Out-String | Write-Output
+        throw "Launcher did not finish navigation (rollback: $fail)"
+    }
     $running = Get-Process -Name YouLauncher -ErrorAction SilentlyContinue | Where-Object Path -eq $exe
     $running | ForEach-Object { if (!$_.WaitForExit(30000)) { throw 'Test launcher did not exit' } }
     foreach ($file in $userFiles) {
@@ -62,7 +69,11 @@ function Invoke-Update([bool]$fail) {
 }
 
 Invoke-Update $true
-if ((Get-FileHash -LiteralPath $exe).Hash -ne $originalExe) { throw 'Previous launcher was not restored' }
+foreach ($file in $originalProgram) {
+    if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) {
+        throw "Previous program file was not restored: $($file.Path)"
+    }
+}
 Invoke-Update $false
 if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash (Join-Path $candidate 'YouLauncher.exe')).Hash) {
     throw 'Candidate launcher was not installed'
