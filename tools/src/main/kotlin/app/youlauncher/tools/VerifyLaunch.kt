@@ -46,7 +46,8 @@ private suspend fun verify(args: Array<String>): Boolean {
     try {
         for (arg in versions) {
             val passed = try {
-                verifyInstance(graph, arg, out)
+                if (arg.startsWith("pack:")) verifyModpack(graph, arg.removePrefix("pack:"), out)
+                else verifyInstance(graph, arg, out)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -66,6 +67,23 @@ private suspend fun verify(args: Array<String>): Boolean {
     }
     println(if (allOk) "ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ" else "ЕСТЬ НЕПРОЙДЕННЫЕ ПРОВЕРКИ")
     return allOk
+}
+
+private suspend fun verifyModpack(graph: AppGraph, slug: String, out: StringBuilder): Boolean {
+    val project = graph.modrinth.project(slug)
+    val version = graph.modrinth.versions(project.id, "1.21.1", LoaderType.Fabric).firstOrNull()
+        ?: error("No Fabric 1.21.1 release for $slug")
+    val instance = graph.modpackInstaller.install(graph.modrinth, project, version)
+    val mods = graph.instances.gameDir(instance.id).resolve("mods")
+    check(instance.gameVersion == "1.21.1" && instance.loader == LoaderType.Fabric && Files.isDirectory(mods))
+    val count = Files.list(mods).use { files -> files.filter { it.toString().endsWith(".jar") }.count() }
+    check(count > 0) { "Modpack contains no installed mods" }
+    out.appendLine("## ${project.title}: успешно")
+    out.appendLine()
+    out.appendLine("- ${instance.loader.title} ${instance.gameVersion}, $count модов")
+    out.appendLine()
+    println("${project.title}: installed $count mods")
+    return true
 }
 
 private suspend fun verifyInstance(graph: AppGraph, arg: String, out: StringBuilder): Boolean {

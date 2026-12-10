@@ -3,6 +3,7 @@ package app.youlauncher.data.system
 import app.youlauncher.core.AppDirs
 import app.youlauncher.core.settings.UpdateChannel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,10 +43,14 @@ class UpdateCenter(
     /** Проверка: возвращает найденное обновление, чтобы при запуске показать уведомление. */
     suspend fun check(channel: UpdateChannel): UpdateInfo? {
         _state.value = UpdateState.Checking
+        updater.takeInstallError()?.let {
+            _state.value = UpdateState.Failed(it)
+            return null
+        }
         return runCatching { updater.check(channel, currentVersion) }
             .fold(
                 { info -> _state.value = info?.let { UpdateState.Available(it) } ?: UpdateState.UpToDate; info },
-                { e -> _state.value = UpdateState.Failed(e.message ?: ""); null },
+                { e -> if (e is CancellationException) throw e; _state.value = UpdateState.Failed(e.message ?: ""); null },
             )
     }
 
@@ -54,8 +59,16 @@ class UpdateCenter(
     fun download(info: UpdateInfo) = scope.launch {
         _state.value = UpdateState.Downloading(info, 0f)
         val watcher = launch { downloadProgress.collectLatest { p -> _state.value = UpdateState.Downloading(info, p) } }
-        _state.value = runCatching { updater.download(info) }.fold({ UpdateState.Ready(info, it) }, { UpdateState.Failed(it.message ?: "") })
-        watcher.cancel()
+        val result = try {
+            UpdateState.Ready(info, updater.download(info))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            UpdateState.Failed(e.message.orEmpty())
+        } finally {
+            watcher.cancel()
+        }
+        _state.value = result
     }
 
     /** Портативная или установленная сборка обновляется на месте; запуск из среды разработки открывает страницу релиза. */
@@ -65,8 +78,8 @@ class UpdateCenter(
             openPage(ready.info.pageUrl)
             return@launch
         }
-        runCatching { updater.install(ready.zip, appDir) }
+        runCatching { updater.install(ready.info, ready.zip, appDir) }
             .onSuccess { exit() }
-            .onFailure { _state.value = UpdateState.Failed(it.message ?: "") }
+            .onFailure { if (it is CancellationException) throw it; _state.value = UpdateState.Failed(it.message ?: "") }
     }
 }

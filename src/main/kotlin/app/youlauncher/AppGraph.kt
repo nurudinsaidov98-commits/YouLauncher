@@ -138,7 +138,7 @@ class AppGraph(
     private val linux = app.youlauncher.core.mojang.RuleEnv.currentOsName() == "linux"
     val secrets: SecretStore = when {
         demo -> InMemorySecretStore()
-        windows -> WindowsCredentialStore()
+        windows -> WindowsCredentialStore(microsoftDirectory = dirs.root.resolve("windows-secrets"))
         linux -> LinuxSecretStore(dirs.root)
         else -> InMemorySecretStore()
     }

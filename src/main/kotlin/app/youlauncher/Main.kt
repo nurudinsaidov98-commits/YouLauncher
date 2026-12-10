@@ -122,6 +122,14 @@ fun main(args: Array<String>) {
                 graph.notifier.appInFocus = { window.isFocused }
                 val mode = graph.settings.settings.value.ui.windowMode
                 if (mode != app.youlauncher.core.settings.WindowMode.Normal) controller.applyMode(mode)
+                System.getenv("YOULAUNCHER_UPDATE_READY")?.let { signal ->
+                    // Give the first frame a chance to render before committing a pending Windows update.
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
+                    if (crash == null) {
+                        runCatching { java.nio.file.Files.createFile(java.nio.file.Path.of(signal)) }
+                    }
+                }
             }
             // Замер отзывчивости для разработки (youlauncher.benchNavigation), в обычном запуске не включается.
             app.youlauncher.ui.NavigationBench.reportFile?.let { file ->

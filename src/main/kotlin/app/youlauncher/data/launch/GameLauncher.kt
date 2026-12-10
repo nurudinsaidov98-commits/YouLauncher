@@ -100,7 +100,7 @@ class GameLauncher(
     override fun launch(instanceId: String, quickJoinServer: String?) {
         if (jobs[instanceId]?.isCompleted == false) return
         val instance = instances.get(instanceId) ?: return
-        jobs[instanceId] = scope.launch(Dispatchers.IO) {
+        val job = scope.launch(Dispatchers.IO) {
             try {
                 val server = quickJoinServer ?: instance.quickJoinServer
                 if (instance.isHorizon) runHorizon(instance, server) else run(instance, server)
@@ -117,13 +117,14 @@ class GameLauncher(
                 }
             }
         }
+        trackJob(instanceId, job)
     }
 
     @Synchronized
     override fun repair(instanceId: String, onDone: (Result<Unit>) -> Unit) {
         if (jobs[instanceId]?.isCompleted == false) return
         val instance = instances.get(instanceId) ?: return
-        jobs[instanceId] = scope.launch(Dispatchers.IO) {
+        val job = scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val id = instance.id
                 info(id, "Починка «${instance.name}»: проверка всех файлов по хешам")
@@ -147,6 +148,14 @@ class GameLauncher(
             result.exceptionOrNull()?.let { if (it is CancellationException) throw it; info(instanceId, "Починка не удалась: ${it.message}", LogLevel.Error) }
             set(instanceId, LaunchState.Idle)
             onDone(result)
+        }
+        trackJob(instanceId, job)
+    }
+
+    private fun trackJob(id: String, job: Job) {
+        jobs[id] = job
+        job.invokeOnCompletion {
+            synchronized(this) { jobs.remove(id, job) }
         }
     }
 

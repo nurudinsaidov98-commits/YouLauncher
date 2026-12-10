@@ -12,6 +12,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import java.util.UUID
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,6 +21,32 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SecretsTest {
+    @Test
+    fun `Windows migrates Microsoft credentials and stores long sessions encrypted`() {
+        if (!WindowsCredentialStore.isSupported()) return
+        val dir = Files.createTempDirectory("youlauncher-dpapi")
+        val prefix = "YouLauncher-test:${UUID.randomUUID()}:"
+        val previous = WindowsCredentialStore(prefix, legacyPrefix = null)
+        val current = WindowsCredentialStore(prefix, legacyPrefix = null, microsoftDirectory = dir)
+        val name = "ms-session:test"
+        val longValue = "refresh-token-сессия-".repeat(500)
+        try {
+            previous.write(name, "existing")
+            assertEquals("existing", current.read(name))
+            current.write(name, longValue)
+            assertEquals(longValue, WindowsCredentialStore(prefix, null, dir).read(name))
+            Files.list(dir).use { files ->
+                val encrypted = Files.readString(files.findFirst().orElseThrow())
+                assertFalse(encrypted.contains("refresh-token"))
+            }
+            current.delete(name)
+            assertNull(current.read(name))
+        } finally {
+            current.delete(name)
+            dir.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun `windows credential manager round trip`() {
         if (!WindowsCredentialStore.isSupported()) return

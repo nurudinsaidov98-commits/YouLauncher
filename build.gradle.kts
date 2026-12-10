@@ -15,7 +15,7 @@ val buildingOnWindows = buildOs.startsWith("windows")
 
 group = "app.youlauncher"
 // Версию релиза можно передать из тега: -PappVersion=v1.2.0 (так делает GitHub Actions).
-version = (findProperty("appVersion") as String?)?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "1.3.1"
+version = (findProperty("appVersion") as String?)?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "1.3.2"
 
 // Каталог сборки при не-ASCII пути проекта переносится в settings.gradle.kts (см. комментарий там).
 
@@ -88,7 +88,8 @@ val generateBuildSecrets by tasks.registering {
         val lines = mutableListOf("version=$appVersion")
         updateRepo?.trim()?.takeIf { Regex("[\\w.-]+/[\\w.-]+").matches(it) }?.let { lines += "updateRepo=$it" }
         // ID приложения Azure для входа через Microsoft: общедоступный клиент, не секрет. Без него кнопки входа нет.
-        msClientId?.trim()?.takeIf { Regex("[0-9a-fA-F-]{36}").matches(it) }?.let { lines += "msClientId=$it" }
+        msClientId?.trim()?.takeIf { Regex("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}").matches(it) }
+            ?.let { lines += "msClientId=$it" }
         // Переменная прежнего названия тоже принимается, чтобы не задавать ключ заново.
         val key = (System.getenv("YOULAUNCHER_CURSEFORGE_KEY") ?: System.getenv("TERRANE_CURSEFORGE_KEY"))?.trim().orEmpty()
         // Сообщения сборки на ASCII: консоль PowerShell по умолчанию не в UTF-8.

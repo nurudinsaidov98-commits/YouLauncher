@@ -11,6 +11,7 @@ import app.youlauncher.core.repo.ModCatalog
 import app.youlauncher.core.repo.NewInstanceSpec
 import app.youlauncher.data.download.Downloader
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,11 +46,15 @@ class CatalogModpackInstaller(
 
     override suspend fun install(catalog: ModCatalog, project: ModProject, version: ModVersion?): Instance {
         set(project.id, InstallProgress(project.id, 0f))
+        var staging: Path? = null
         try {
             val v = version ?: catalog.versions(project.id, null, null).firstOrNull() ?: throw IOException("У сборки нет версий для загрузки")
             val file = v.files.firstOrNull { it.primary } ?: v.files.firstOrNull() ?: throw IOException("У версии сборки нет файла")
-            val target = cacheDir.resolve("modpacks").resolve(file.fileName)
-            Files.createDirectories(target.parent)
+            val nameOnDisk = file.fileName.substringAfterLast('/').substringAfterLast('\\')
+            if (nameOnDisk in setOf("", ".", "..")) throw IOException("Некорректное имя файла сборки")
+            val directory = Files.createTempDirectory(Files.createDirectories(cacheDir.resolve("modpacks")), "download-")
+            staging = directory
+            val target = directory.resolve(nameOnDisk)
             val downloader = downloaderFactory()
             coroutineScope {
                 val watch = launch {
@@ -57,18 +62,25 @@ class CatalogModpackInstaller(
                         if (p.totalBytes > 0) set(project.id, InstallProgress(project.id, p.doneBytes.toFloat() / p.totalBytes))
                     }
                 }
-                downloader.downloadAll(listOf(FileTask(file.url, target, file.sha1, file.size)))
-                watch.cancel()
+                try {
+                    downloader.downloadAll(listOf(FileTask(file.url, target, file.sha1, file.size)))
+                } finally {
+                    watch.cancel()
+                }
             }
             set(project.id, InstallProgress(project.id, null))
             val name = ModpackNames.unique(project.title, instances.instances.value.map { it.name })
             val instance = importer.import(target, name)
-            runCatching { Files.deleteIfExists(target) }
             set(project.id, InstallProgress(project.id, 1f, done = true))
             return instance
-        } catch (e: Throwable) {
+        } catch (e: CancellationException) {
+            state.update { it - project.id }
+            throw e
+        } catch (e: Exception) {
             set(project.id, InstallProgress(project.id, null, error = e.message ?: e::class.simpleName))
             throw e
+        } finally {
+            staging?.toFile()?.deleteRecursively()
         }
     }
 }
