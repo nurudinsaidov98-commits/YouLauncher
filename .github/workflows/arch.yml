@@ -69,10 +69,10 @@ jobs:
           data_script="$GITHUB_WORKSPACE/tools/verify-linux-update-data.sh"
           export XDG_DATA_HOME='/home/builder/ЮЛ Data'
           export XDG_CACHE_HOME='/home/builder/ЮЛ Cache'
-          runuser -u builder -- bash "$data_script" seed
+          runuser -u builder -- env XDG_DATA_HOME=/home/builder/upgrade-data bash "$data_script" seed
           pacman -U --noconfirm "$package"
           test "$(pacman -Q youlauncher)" = "youlauncher $(pacman -Qp "$package" | cut -d' ' -f2)"
-          runuser -u builder -- bash "$data_script" check
+          runuser -u builder -- env XDG_DATA_HOME=/home/builder/upgrade-data bash "$data_script" check
           desktop=/usr/share/applications/app.youlauncher.YouLauncher.desktop
           desktop-file-validate "$desktop"
           test -f /usr/share/icons/hicolor/512x512/apps/app.youlauncher.YouLauncher.png
@@ -106,7 +106,7 @@ jobs:
           test ! -e /usr/bin/youlauncher
           test ! -e /usr/share/applications/app.youlauncher.YouLauncher.desktop
           test -f '/home/builder/ЮЛ Data/youlauncher/keep-on-uninstall'
-          XDG_DATA_HOME='/home/builder/ЮЛ Data' bash "$GITHUB_WORKSPACE/tools/verify-linux-update-data.sh" check
+          XDG_DATA_HOME=/home/builder/upgrade-data bash "$GITHUB_WORKSPACE/tools/verify-linux-update-data.sh" check
           mkdir -p "$GITHUB_WORKSPACE/build/arch-artifacts"
           sha256sum "$package" > "$package.sha256"
           cp "$package" "$package.sha256" "$GITHUB_WORKSPACE/build/arch-artifacts/"

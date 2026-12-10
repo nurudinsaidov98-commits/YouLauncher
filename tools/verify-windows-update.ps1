@@ -1,8 +1,14 @@
+param([string]$BaselineArchive)
+
 $ErrorActionPreference = 'Stop'
-$root = Join-Path $env:RUNNER_TEMP "YouLauncher update тест $([Guid]::NewGuid().ToString('N'))"
+$temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+$root = Join-Path $temp "YouLauncher update тест $([Guid]::NewGuid().ToString('N'))"
 New-Item $root -ItemType Directory | Out-Null
-$previous = Join-Path $root 'old.zip'
-Invoke-WebRequest -Uri 'https://github.com/nurudinsaidov98-commits/YouLauncher/releases/download/v1.3.1/YouLauncher-1.3.1-windows.zip' -OutFile $previous
+$previous = $BaselineArchive
+if (!$previous) {
+    $previous = Join-Path $root 'old.zip'
+    Invoke-WebRequest -Uri 'https://github.com/nurudinsaidov98-commits/YouLauncher/releases/download/v1.3.1/YouLauncher-1.3.1-windows.zip' -OutFile $previous
+}
 if ((Get-FileHash $previous).Hash -ne '03e36176abb04375317c5ccbd07d55fcbf199533e75c0ecbb72cddf83b3f2e28') {
     throw 'Baseline archive SHA-256 mismatch'
 }
@@ -29,8 +35,9 @@ function Invoke-Update([bool]$fail) {
     $source = Join-Path $staging 'YouLauncher-App'
     if ($fail) { Copy-Item "$env:WINDIR/System32/where.exe" (Join-Path $source 'YouLauncher.exe') -Force }
     $bench = Join-Path $root "navigation-$fail.txt"
-    $env:JAVA_TOOL_OPTIONS = "-Dyoulauncher.demo=true `"-Dyoulauncher.benchNavigation=$bench`""
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -1 $source $app $errorFile
+    $smokeData = Join-Path $root "demo-$fail"
+    $env:JAVA_TOOL_OPTIONS = "-Dyoulauncher.demo=true `"-Dyoulauncher.benchNavigation=$bench`" `"-Dyoulauncher.home=$smokeData`""
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -LauncherPid 2147483647 -Source $source -App $app -ErrorFile $errorFile
     if ($fail -and ($LASTEXITCODE -ne 1 -or !(Test-Path -LiteralPath $errorFile))) {
         throw 'Failed startup was not reported'
     }

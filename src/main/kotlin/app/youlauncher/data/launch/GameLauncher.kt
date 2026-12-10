@@ -347,19 +347,26 @@ class GameLauncher(
         val width = instance.width ?: s.game.width
         val height = instance.height ?: s.game.height
         val fullscreen = instance.fullscreen ?: s.game.fullscreen
-        val command = buildList {
-            add(hz.client(tag).toString())
-            add("--resources"); add(hz.resources(tag).toString())
-            if (account.userType == "msa") { add("--session-file"); add(HorizonSession.write(gameDir, account).toString()) }
-            else { add("--name"); add(account.username) }
-            if (!fullscreen) { add("--width"); add(width.toString()); add("--height"); add(height.toString()) }
-            server?.takeIf { it.isNotBlank() }?.let { add("--server"); add(it) }
-        }
         // Снятые с реестра моды выключаются до старта игры.
         horizonMods?.let { store -> runCatching { store.turnOffRevoked(gameDir) }.getOrDefault(emptyList()).forEach { info(id, it, LogLevel.Warn) } }
         if (account.userType == "mojang") info(id, "Horizon не поддерживает вход через Ely.by: игра идёт офлайн с ником ${account.username}", LogLevel.Warn)
-        info(id, "Команда: " + command.joinToString(" "), LogLevel.Debug)
-        play(instance, gameDir, command, mapOf("HORIZON_HOME" to gameDir.toString())) {}
+        val sessionFile = if (account.userType == "msa") {
+            HorizonSession.write(Path.of(System.getProperty("java.io.tmpdir"), "YouLauncher"), account)
+        } else null
+        try {
+            val command = buildList {
+                add(hz.client(tag).toString())
+                add("--resources"); add(hz.resources(tag).toString())
+                if (sessionFile != null) { add("--session-file"); add(sessionFile.toString()) }
+                else { add("--name"); add(account.username) }
+                if (!fullscreen) { add("--width"); add(width.toString()); add("--height"); add(height.toString()) }
+                server?.takeIf { it.isNotBlank() }?.let { add("--server"); add(it) }
+            }
+            info(id, "Команда: " + command.joinToString(" "), LogLevel.Debug)
+            play(instance, gameDir, command, mapOf("HORIZON_HOME" to gameDir.toString())) {}
+        } finally {
+            sessionFile?.let { runCatching { Files.deleteIfExists(it) } }
+        }
     }
 
     /** Разбор записи в фоне: игра уже закрыта, лаунчер не ждёт, пока считается статистика. */
@@ -510,12 +517,12 @@ class GameLauncher(
 }
 
 /**
- * Сессия Microsoft для Horizon: файл в папке игры, который игра читает при старте и сразу удаляет
+ * Сессия Microsoft для Horizon: временный файл, который игра читает при старте и сразу удаляет
  * (токен не попадает в список процессов). Файл старше двух минут игра не принимает.
  */
 internal object HorizonSession {
-    fun write(gameDir: Path, account: LaunchAccount): Path {
-        val dir = gameDir.resolve("sessions")
+    fun write(tempDir: Path, account: LaunchAccount): Path {
+        val dir = tempDir.resolve("sessions")
         Files.createDirectories(dir)
         // Остатки игр, которые так и не запустились.
         runCatching {

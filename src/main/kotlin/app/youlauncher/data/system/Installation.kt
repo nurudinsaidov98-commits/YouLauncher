@@ -168,25 +168,54 @@ object InstallPlan {
         }
     }
 
-    /**
-     * Копирует программу в папку установки с прогрессом (доля и имя файла). Прежние app и runtime
-     * удаляются заранее: в новой версии другие jar-файлы, старые только занимали бы место.
-     */
+    /** Сначала готовит полную копию программы рядом с целевыми файлами. При ошибке восстанавливает прежние файлы. */
     fun copy(source: Path, target: Path, onProgress: (Float, String) -> Unit = { _, _ -> }) {
         val files = Files.walk(source).use { s ->
             s.filter { Files.isRegularFile(it) && !isSkipped(source.relativize(it)) }.toList()
         }
         val total = files.sumOf { Files.size(it) }.coerceAtLeast(1)
         Files.createDirectories(target)
-        listOf("app", "runtime").map(target::resolve).filter { it.exists() }.forEach { deleteTree(it) }
-        var done = 0L
-        for (f in files) {
-            val rel = source.relativize(f)
-            val out = target.resolve(rel.toString())
-            Files.createDirectories(out.parent)
-            Files.copy(f, out, StandardCopyOption.REPLACE_EXISTING)
-            done += Files.size(f)
-            onProgress(done.toFloat() / total, rel.name)
+        val work = Files.createTempDirectory(target, ".youlauncher-install-")
+        val staged = work.resolve("staged")
+        val backup = work.resolve("backup")
+        val replaced = mutableListOf<Path>()
+        val installed = mutableListOf<Path>()
+        var keepBackup = false
+        try {
+            Files.createDirectories(staged)
+            Files.createDirectories(backup)
+            var done = 0L
+            for (file in files) {
+                val relative = source.relativize(file)
+                val out = staged.resolve(relative)
+                Files.createDirectories(out.parent)
+                Files.copy(file, out)
+                done += Files.size(file)
+                onProgress(done.toFloat() / total, relative.name)
+            }
+            val entries = Files.list(staged).use { it.toList() }
+            for (entry in entries) {
+                val name = entry.fileName
+                val destination = target.resolve(name)
+                if (Files.exists(destination, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    Files.move(destination, backup.resolve(name))
+                    replaced.add(name)
+                }
+                Files.move(entry, destination)
+                installed.add(name)
+            }
+        } catch (failure: Exception) {
+            try {
+                installed.asReversed().forEach { deleteTree(target.resolve(it)) }
+                replaced.asReversed().forEach { Files.move(backup.resolve(it), target.resolve(it)) }
+            } catch (rollback: IOException) {
+                keepBackup = true
+                throw IOException("Не удалось восстановить файлы установки. Резервная копия: $backup", failure)
+                    .also { it.addSuppressed(rollback) }
+            }
+            throw failure
+        } finally {
+            if (!keepBackup) runCatching { deleteTree(work) }
         }
         onProgress(1f, "")
     }

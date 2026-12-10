@@ -184,8 +184,8 @@ class Updater(
             val script = staging.resolve("apply-update.ps1")
             requireNotNull(javaClass.getResourceAsStream("/apply-update.ps1")).use { Files.copy(it, script) }
             ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script.toString(),
-                ProcessHandle.current().pid().toString(), newApp.toString(), appDir.toAbsolutePath().toString(),
-                directory.resolve("apply-update.error").toString())
+                "-LauncherPid", ProcessHandle.current().pid().toString(), "-Source", newApp.toString(),
+                "-App", appDir.toAbsolutePath().toString(), "-ErrorFile", directory.resolve("apply-update.error").toString())
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         } catch (e: Exception) {
             staging.toFile().deleteRecursively()
