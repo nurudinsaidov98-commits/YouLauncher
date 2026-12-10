@@ -127,7 +127,9 @@ fun main(args: Array<String>) {
                     androidx.compose.runtime.withFrameNanos { }
                     androidx.compose.runtime.withFrameNanos { }
                     if (crash == null) {
-                        runCatching { java.nio.file.Files.createFile(java.nio.file.Path.of(signal)) }
+                        runCatching { java.nio.file.Files.createFile(java.nio.file.Path.of(signal)) }.onSuccess {
+                            (graph.accounts as? app.youlauncher.data.accounts.FileAccountRepository)?.refreshAllInBackground()
+                        }
                     }
                 }
             }

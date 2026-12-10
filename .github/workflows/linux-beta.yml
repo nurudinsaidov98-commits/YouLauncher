@@ -183,7 +183,7 @@ jobs:
           export SDL_VIDEO_FORCE_EGL=1
           xvfb-run -a vulkaninfo --summary
           xvfb-run -a -s '-screen 0 1280x720x24' ./gradlew :tools:verifyLaunch --no-daemon \
-            -Pversions=26.3,latest,fabric:1.21.1+sodium,quilt:1.20.1,forge:1.20.1,neoforge:1.21.1,pack:simply-optimized \
+            -Pversions=26.3,latest,fabric:1.21.1+sodium,quilt:1.20.1,forge:1.20.1,neoforge:1.21.1,pack:simply-optimized-up-to-date \
             -Preport=build/linux-artifacts/minecraft-smoke.md \
             -PverifyHome="$RUNNER_TEMP/YouLauncher-verify" -PverifyTimeoutMinutes=12
       - name: Upload verification logs

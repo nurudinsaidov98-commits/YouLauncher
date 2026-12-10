@@ -147,7 +147,7 @@ class AppGraph(
             dirs.accountsFile, secrets, ElyByClient(http), scope,
             // Вход через Microsoft включается, только если в сборку встроен ID приложения Azure.
             microsoft = BuildInfo.microsoftClientId?.let { app.youlauncher.data.accounts.MicrosoftAuthClient(http, it) },
-        ).also { it.refreshAllInBackground() }
+        ).also { if (System.getenv("YOULAUNCHER_UPDATE_READY") == null) it.refreshAllInBackground() }
     private val injector = AuthlibInjector(http, dirs.toolsDir, {
         Downloader(http, DownloaderConfig(retries = settings.settings.value.network.retries, allowedHosts = INJECTOR_HOSTS))
     })
