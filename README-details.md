@@ -74,8 +74,8 @@
 Проверьте пакет и установите его через <code>pacman</code>. Verify the download and install it with <code>pacman</code>.
 
 ```bash
-sha256sum -c youlauncher-1.3.2-1-x86_64.pkg.tar.zst.sha256
-sudo pacman -U ./youlauncher-1.3.2-1-x86_64.pkg.tar.zst
+sha256sum -c youlauncher-1.3.2-1-x86_64.pkg.tar.zst.sha256 &&
+  sudo pacman -U ./youlauncher-1.3.2-1-x86_64.pkg.tar.zst
 ```
 
 Откройте **YouLauncher** из меню приложений или командой `youlauncher`. При удалении через `sudo pacman -R youlauncher` миры и настройки сохраняются.
@@ -90,8 +90,8 @@ Open **YouLauncher** from the app menu or run `youlauncher`. Removing the packag
 Verify the download and install it from your downloads folder:
 
 ```bash
-sha256sum -c YouLauncher-1.3.2-linux-amd64.deb.sha256
-sudo apt install ./YouLauncher-1.3.2-linux-amd64.deb
+sha256sum -c YouLauncher-1.3.2-linux-amd64.deb.sha256 &&
+  sudo apt install ./YouLauncher-1.3.2-linux-amd64.deb
 ```
 
 Open **YouLauncher** from the app menu. Install a newer package to update. Saved online sessions require an unlocked Secret Service keyring. Microsoft sign-in requires a build with an approved client ID. Horizon, Discord activity, instance shortcuts and the one-click Temurin installer are Windows features.

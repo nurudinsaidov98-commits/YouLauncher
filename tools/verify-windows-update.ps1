@@ -2,8 +2,11 @@ param([string]$BaselineArchive)
 
 $ErrorActionPreference = 'Stop'
 $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
-$root = Join-Path $temp "YouLauncher update тест $([Guid]::NewGuid().ToString('N'))"
+$id = [Guid]::NewGuid().ToString('N')
+$root = Join-Path $temp "YouLauncher update тест $id"
+$demoRoot = Join-Path $temp "youlauncher-update-$id"
 New-Item $root -ItemType Directory | Out-Null
+New-Item $demoRoot -ItemType Directory | Out-Null
 $previous = $BaselineArchive
 if (!$previous) {
     $previous = Join-Path $root 'old.zip'
@@ -34,16 +37,20 @@ function Invoke-Update([bool]$fail) {
     Copy-Item -LiteralPath $candidate -Destination $staging -Recurse
     $source = Join-Path $staging 'YouLauncher-App'
     if ($fail) { Copy-Item "$env:WINDIR/System32/where.exe" (Join-Path $source 'YouLauncher.exe') -Force }
-    $bench = Join-Path $root "navigation-$fail.txt"
-    $smokeData = Join-Path $root "demo-$fail"
+    # The v1.3.1 JVM reads JAVA_TOOL_OPTIONS through the Windows ANSI code page.
+    $bench = Join-Path $demoRoot "navigation-$fail.txt"
+    $smokeData = Join-Path $demoRoot "demo-$fail"
     $env:JAVA_TOOL_OPTIONS = "-Dyoulauncher.demo=true `"-Dyoulauncher.benchNavigation=$bench`" `"-Dyoulauncher.home=$smokeData`""
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -LauncherPid 2147483647 -Source $source -App $app -ErrorFile $errorFile
     if ($fail -and ($LASTEXITCODE -ne 1 -or !(Test-Path -LiteralPath $errorFile))) {
         throw 'Failed startup was not reported'
     }
-    if (!$fail -and $LASTEXITCODE -ne 0) { throw 'Updated launcher did not confirm startup' }
+    if (!$fail -and $LASTEXITCODE -ne 0) {
+        $reason = if (Test-Path -LiteralPath $errorFile) { Get-Content -LiteralPath $errorFile -Raw }
+        throw "Updated launcher did not confirm startup. $reason"
+    }
     for ($i = 0; $i -lt 100 -and !(Test-Path -LiteralPath $bench); $i++) { Start-Sleep -Seconds 1 }
-    if (!(Test-Path -LiteralPath $bench)) { throw 'Launcher did not finish navigation' }
+    if (!(Test-Path -LiteralPath $bench)) { throw "Launcher did not finish navigation (rollback: $fail)" }
     $running = Get-Process -Name YouLauncher -ErrorAction SilentlyContinue | Where-Object Path -eq $exe
     $running | ForEach-Object { if (!$_.WaitForExit(30000)) { throw 'Test launcher did not exit' } }
     foreach ($file in $userFiles) {
