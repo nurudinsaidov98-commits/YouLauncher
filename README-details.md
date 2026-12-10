@@ -32,8 +32,8 @@
 ## YouLauncher on Linux
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/cards/arch-release-en-light.png">
-  <img alt="YouLauncher 1.3.1 comes to Arch Linux. x86-64, pacman." src="docs/cards/arch-release-en-dark.png" width="100%">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/stability-light.svg">
+  <img alt="YouLauncher 1.3.2 Stability Update. Windows, Ubuntu and Arch Linux." src="docs/readme/stability-dark.svg" width="100%">
 </picture>
 
 **Теперь и на Arch Linux.** На Arch и Ubuntu 24.04 (x86‑64) проверены Vanilla 26.3 и Fabric 1.21.1 с Sodium. Java для лаунчера входит в оба пакета.
@@ -45,21 +45,21 @@
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <a href="../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst"><img src="docs/cards/download-arch.png" width="100%" alt="Arch Linux (x86-64)"></a><br>
-      <a href="../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst">.pkg.tar.zst</a> · <a href="../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst.sha256">SHA-256</a>
+      <a href="../../releases/download/v1.3.2/youlauncher-1.3.2-1-x86_64.pkg.tar.zst"><img src="docs/cards/download-arch.png" width="100%" alt="Arch Linux (x86-64)"></a><br>
+      <a href="../../releases/download/v1.3.2/youlauncher-1.3.2-1-x86_64.pkg.tar.zst">.pkg.tar.zst</a> · <a href="../../releases/download/v1.3.2/youlauncher-1.3.2-1-x86_64.pkg.tar.zst.sha256">SHA-256</a>
     </td>
     <td width="33%" align="center" valign="top">
-      <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb"><img src="docs/cards/download-ubuntu.png" width="100%" alt="Ubuntu 24.04 (amd64)"></a><br>
-      <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb">.deb</a> · <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb.sha256">SHA-256</a>
+      <a href="../../releases/download/v1.3.2/YouLauncher-1.3.2-linux-amd64.deb"><img src="docs/cards/download-ubuntu.png" width="100%" alt="Ubuntu 24.04 (amd64)"></a><br>
+      <a href="../../releases/download/v1.3.2/YouLauncher-1.3.2-linux-amd64.deb">.deb</a> · <a href="../../releases/download/v1.3.2/YouLauncher-1.3.2-linux-amd64.deb.sha256">SHA-256</a>
     </td>
     <td width="33%" align="center" valign="top">
-      <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe"><img src="docs/cards/download-windows.png" width="100%" alt="Windows 10 / 11"></a><br>
-      <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe">Installer / .exe</a> · <a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-windows.zip">Portable ZIP</a>
+      <a href="../../releases/download/v1.3.2/YouLauncher-1.3.2-Setup.exe"><img src="docs/cards/download-windows.png" width="100%" alt="Windows 10 / 11"></a><br>
+      <a href="../../releases/download/v1.3.2/YouLauncher-1.3.2-Setup.exe">Installer / .exe</a> · <a href="../../releases/download/v1.3.2/YouLauncher-1.3.2-windows.zip">Portable ZIP</a>
     </td>
   </tr>
 </table>
 
-[Страница релиза / Release notes](../../releases/tag/v1.3.1)
+[Страница релиза / Release notes](../../releases/tag/v1.3.2)
 
 <details>
   <summary>Анимация анонса Ubuntu · Ubuntu launch animation</summary>
@@ -74,8 +74,8 @@
 Проверьте пакет и установите его через <code>pacman</code>. Verify the download and install it with <code>pacman</code>.
 
 ```bash
-sha256sum -c youlauncher-1.3.1-1-x86_64.pkg.tar.zst.sha256
-sudo pacman -U ./youlauncher-1.3.1-1-x86_64.pkg.tar.zst
+sha256sum -c youlauncher-1.3.2-1-x86_64.pkg.tar.zst.sha256 &&
+  sudo pacman -U ./youlauncher-1.3.2-1-x86_64.pkg.tar.zst
 ```
 
 Откройте **YouLauncher** из меню приложений или командой `youlauncher`. При удалении через `sudo pacman -R youlauncher` миры и настройки сохраняются.
@@ -90,8 +90,8 @@ Open **YouLauncher** from the app menu or run `youlauncher`. Removing the packag
 Verify the download and install it from your downloads folder:
 
 ```bash
-sha256sum -c YouLauncher-1.3.1-linux-amd64.deb.sha256
-sudo apt install ./YouLauncher-1.3.1-linux-amd64.deb
+sha256sum -c YouLauncher-1.3.2-linux-amd64.deb.sha256 &&
+  sudo apt install ./YouLauncher-1.3.2-linux-amd64.deb
 ```
 
 Open **YouLauncher** from the app menu. Install a newer package to update. Saved online sessions require an unlocked Secret Service keyring. Microsoft sign-in requires a build with an approved client ID. Horizon, Discord activity, instance shortcuts and the one-click Temurin installer are Windows features.

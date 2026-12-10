@@ -80,7 +80,7 @@ fun UpdateSection(s: LauncherSettings, update: ((LauncherSettings) -> LauncherSe
                 is UpdateState.Available -> {
                     Text(stringResource(Res.string.update_available, st.info.version), style = MaterialTheme.typography.titleMedium)
                     if (st.info.notes.isNotBlank()) MarkdownText(st.info.notes, Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()))
-                    if (graph.updater.linuxDeb) {
+                    if (graph.updater.usesPackageManager) {
                         Button(onClick = { updates.openRelease(st.info) }, shapes = ButtonDefaults.shapes()) {
                             IconLabel(Symbols.OpenInNew, stringResource(Res.string.update_release_page))
                         }

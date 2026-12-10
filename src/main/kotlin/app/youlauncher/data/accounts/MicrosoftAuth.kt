@@ -15,6 +15,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
 import kotlinx.coroutines.delay
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -29,7 +30,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
 
-/** Сессия Minecraft через Microsoft: хранится только в диспетчере учётных данных Windows. */
+/** Сессия Minecraft через Microsoft: хранится в системном хранилище учётных данных. */
 @Serializable
 data class MicrosoftSession(
     val refreshToken: String,
@@ -73,41 +74,43 @@ class MicrosoftAuthClient(
             append("scope", SCOPE)
         })
         val o = json(r)
-        if (!r.status.isSuccess()) throw MicrosoftAuthException.Server(r.status.value, o.s("error_description") ?: "HTTP ${r.status.value}")
+        if (!r.status.isSuccess()) throw oauthError(r.status.value, o)
         return MicrosoftDeviceCode(
             userCode = o.s("user_code") ?: throw IOException("Microsoft не вернул код"),
             verificationUri = o.s("verification_uri") ?: "https://www.microsoft.com/link",
             deviceCode = o.s("device_code") ?: throw IOException("Microsoft не вернул код устройства"),
-            intervalSec = o.l("interval") ?: 5,
-            expiresAt = now() + (o.l("expires_in") ?: 900) * 1000,
+            intervalSec = (o.l("interval") ?: 5).coerceIn(1, 900),
+            expiresAt = now() + (o.l("expires_in") ?: 900).coerceIn(1, 3600) * 1000,
         )
     }
 
     /** Ждёт, пока пользователь подтвердит вход на сайте Microsoft, и проходит всю цепочку до профиля Minecraft. */
     suspend fun awaitLogin(code: MicrosoftDeviceCode): MicrosoftSession {
-        var interval = code.intervalSec.coerceAtLeast(1) * 1000
+        var interval = code.intervalSec.coerceIn(1, 900) * 1000
         while (true) {
-            if (now() > code.expiresAt) throw MicrosoftAuthException.Expired()
-            pause(interval)
+            val remaining = code.expiresAt - now()
+            if (remaining <= 0) throw MicrosoftAuthException.Expired()
+            pause(minOf(interval, remaining))
+            if (now() >= code.expiresAt) throw MicrosoftAuthException.Expired()
             val r = http.submitForm("$LOGIN/token", parameters {
                 append("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
                 append("client_id", clientId)
                 append("device_code", code.deviceCode)
             })
             val o = json(r)
-            if (r.status.isSuccess()) return minecraft(o.s("access_token")!!, o.s("refresh_token")!!)
+            if (r.status.isSuccess()) return minecraft(o.requiredToken("access_token"), o.requiredToken("refresh_token"))
             when (o.s("error")) {
                 "authorization_pending" -> Unit
                 "slow_down" -> interval += 5000
                 "authorization_declined" -> throw MicrosoftAuthException.Declined()
                 "expired_token", "bad_verification_code" -> throw MicrosoftAuthException.Expired()
-                else -> throw MicrosoftAuthException.Server(r.status.value, o.s("error_description") ?: "HTTP ${r.status.value}")
+                else -> throw oauthError(r.status.value, o)
             }
         }
     }
 
     /** Новая сессия Minecraft по токену обновления Microsoft (без участия пользователя). */
-    suspend fun refresh(refreshToken: String): MicrosoftSession {
+    suspend fun refresh(refreshToken: String, onRotation: suspend (String) -> Unit = {}): MicrosoftSession {
         val r = http.submitForm("$LOGIN/token", parameters {
             append("grant_type", "refresh_token")
             append("client_id", clientId)
@@ -117,9 +120,11 @@ class MicrosoftAuthClient(
         val o = json(r)
         if (!r.status.isSuccess()) {
             if (o.s("error") == "invalid_grant") throw MicrosoftAuthException.InvalidGrant()
-            throw MicrosoftAuthException.Server(r.status.value, o.s("error_description") ?: "HTTP ${r.status.value}")
+            throw oauthError(r.status.value, o)
         }
-        return minecraft(o.s("access_token")!!, o.s("refresh_token") ?: refreshToken)
+        val rotated = o.s("refresh_token")?.takeIf(String::isNotBlank) ?: refreshToken
+        if (rotated != refreshToken) onRotation(rotated)
+        return minecraft(o.requiredToken("access_token"), rotated)
     }
 
     private suspend fun minecraft(msAccess: String, msRefresh: String): MicrosoftSession {
@@ -169,8 +174,21 @@ class MicrosoftAuthClient(
         setBody(body.toString())
     }
 
-    private suspend fun json(r: HttpResponse): JsonObject =
-        runCatching { YouLauncherJson.parseToJsonElement(r.bodyAsText()).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+    private suspend fun json(r: HttpResponse): JsonObject {
+        val body = r.bodyAsText()
+        return try {
+            YouLauncherJson.parseToJsonElement(body) as? JsonObject ?: JsonObject(emptyMap())
+        } catch (_: SerializationException) {
+            JsonObject(emptyMap())
+        }
+    }
+
+    private fun oauthError(status: Int, body: JsonObject): MicrosoftAuthException =
+        if (body.s("error") in setOf("unauthorized_client", "invalid_client")) MicrosoftAuthException.AppNotApproved()
+        else MicrosoftAuthException.Server(status, "Microsoft OAuth: HTTP $status")
+
+    private fun JsonObject.requiredToken(key: String) = s(key)?.takeIf(String::isNotBlank)
+        ?: throw IOException("Microsoft OAuth: в ответе отсутствует $key")
 
     companion object {
         const val LOGIN = "https://login.microsoftonline.com/consumers/oauth2/v2.0"

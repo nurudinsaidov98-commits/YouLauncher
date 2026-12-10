@@ -17,6 +17,7 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
@@ -40,8 +41,10 @@ private class FakeMicrosoft {
     var notApproved = false
     var noGame = false
     var refreshRevoked = false
+    var profileUnavailable = false
     var clock = 1_000_000L
     val paths = mutableListOf<String>()
+    val refreshTokens = mutableListOf<String>()
 
     private fun form(req: io.ktor.client.request.HttpRequestData): Map<String, String> =
         (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString().split('&').associate {
@@ -60,9 +63,11 @@ private class FakeMicrosoft {
             url.endsWith("/token") -> {
                 val f = form(req)
                 when {
-                    f["grant_type"] == "refresh_token" ->
+                    f["grant_type"] == "refresh_token" -> {
+                        refreshTokens += f.getValue("refresh_token")
                         if (refreshRevoked) respond("""{"error":"invalid_grant"}""", HttpStatusCode.BadRequest, JSON)
                         else respond("""{"access_token":"ms-2","refresh_token":"rt-2"}""", headers = JSON)
+                    }
                     declined -> respond("""{"error":"authorization_declined"}""", HttpStatusCode.BadRequest, JSON)
                     slowDown -> { slowDown = false; respond("""{"error":"slow_down"}""", HttpStatusCode.BadRequest, JSON) }
                     pendingPolls > 0 -> { pendingPolls--; respond("""{"error":"authorization_pending"}""", HttpStatusCode.BadRequest, JSON) }
@@ -78,7 +83,8 @@ private class FakeMicrosoft {
                 if (notApproved) respond("""{"error":"Invalid app registration"}""", HttpStatusCode.Forbidden, JSON)
                 else respond("""{"access_token":"mc-token","expires_in":86400}""", headers = JSON)
             url.endsWith("/minecraft/profile") ->
-                if (noGame) respond("""{"error":"NOT_FOUND"}""", HttpStatusCode.NotFound, JSON)
+                if (profileUnavailable) respond("{}", HttpStatusCode.ServiceUnavailable, JSON)
+                else if (noGame) respond("""{"error":"NOT_FOUND"}""", HttpStatusCode.NotFound, JSON)
                 else respond(
                     """{"id":"069a79f444e94726a5befca90e38aaf5","name":"Notch","skins":[{"state":"ACTIVE","url":"http://textures.minecraft.net/texture/abc","variant":"SLIM"}],"capes":[]}""",
                     headers = JSON,
@@ -155,5 +161,31 @@ class MicrosoftAuthTest {
         assertEquals(AuthFailure.NoGame, (result as AuthResult.Failure).reason)
         val plain = FileAccountRepository(Files.createTempDirectory("acc").resolve("accounts.json"), InMemorySecretStore(), ely, CoroutineScope(Dispatchers.IO))
         assertFalse(plain.microsoftAvailable)
+    }
+
+    @Test
+    fun `rotation survives downstream failure and concurrent calls refresh once`() = runBlocking<Unit> {
+        val ms = FakeMicrosoft()
+        val secrets = InMemorySecretStore()
+        val file = Files.createTempDirectory("ms-rotation").resolve("accounts.json")
+        val ely = ElyByClient(HttpClient(MockEngine { respond("", HttpStatusCode.NotFound) }))
+        val scope = CoroutineScope(Dispatchers.IO)
+        val repo = FileAccountRepository(file, secrets, ely, scope, ms.client) { ms.clock }
+        val account = assertIs<AuthResult.Success>(repo.loginMicrosoft(repo.microsoftDeviceCode())).account
+        assertEquals(account.id, FileAccountRepository(file, secrets, ely, scope).activeId.value)
+        assertFalse(Files.readString(file).contains("rt-1"))
+
+        ms.clock += 86_400_000
+        ms.profileUnavailable = true
+        assertFailsWith<MicrosoftAuthException.Server> { repo.session(account.id) }
+        assertTrue(secrets.read("ms-session:${account.id}")!!.contains("rt-2"))
+        assertFalse(repo.accounts.value.single().needsReauth)
+
+        ms.profileUnavailable = false
+        val first = async { repo.refresh(account.id) }
+        val second = async { repo.refresh(account.id) }
+        assertTrue(first.await())
+        assertTrue(second.await())
+        assertEquals(listOf("rt-1", "rt-2"), ms.refreshTokens)
     }
 }

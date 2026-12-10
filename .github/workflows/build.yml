@@ -43,10 +43,24 @@ jobs:
           name: test-reports
           path: build/reports/tests
 
+      - name: Verify Windows update and rollback
+        shell: pwsh
+        run: ./tools/verify-windows-update.ps1
+
+      - name: Compute Windows release checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem YouLauncher-*-windows.zip, YouLauncher-*-Setup.exe | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+            Set-Content -LiteralPath "$($_.FullName).sha256" -Value "$hash  $($_.Name)" -Encoding ascii
+          }
+
       - uses: actions/upload-artifact@v4
         with:
           name: YouLauncher-windows
           path: |
             YouLauncher-*-windows.zip
             YouLauncher-*-Setup.exe
+            YouLauncher-*-windows.zip.sha256
+            YouLauncher-*-Setup.exe.sha256
           if-no-files-found: error

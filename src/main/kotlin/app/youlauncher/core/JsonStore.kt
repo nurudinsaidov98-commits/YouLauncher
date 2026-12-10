@@ -3,6 +3,7 @@ package app.youlauncher.core
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import kotlin.io.path.createDirectories
@@ -20,13 +21,18 @@ val YouLauncherJson: Json = Json {
 
 /** Атомарная запись: сначала во временный файл рядом, затем перемещение поверх. */
 fun Path.writeTextAtomic(text: String) {
-    parent?.createDirectories()
-    val tmp = resolveSibling("$fileName.tmp")
-    tmp.writeText(text, Charsets.UTF_8)
+    val target = toAbsolutePath()
+    val directory = target.parent.createDirectories()
+    val tmp = Files.createTempFile(directory, ".youlauncher-", ".tmp")
     try {
-        Files.move(tmp, this, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    } catch (_: Exception) {
-        Files.move(tmp, this, StandardCopyOption.REPLACE_EXISTING)
+        tmp.writeText(text, Charsets.UTF_8)
+        try {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+    } finally {
+        Files.deleteIfExists(tmp)
     }
 }
 

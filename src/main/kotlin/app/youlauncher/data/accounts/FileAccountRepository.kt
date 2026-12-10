@@ -16,6 +16,7 @@ import app.youlauncher.core.writeJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,6 +57,7 @@ class FileAccountRepository(
     private val active = MutableStateFlow(stored.activeId ?: stored.accounts.firstOrNull()?.id)
     override val activeId: StateFlow<String?> = active.asStateFlow()
     private val mutex = Mutex()
+    private val microsoftMutex = Mutex()
 
     private fun persist() = file.writeJson(AccountsFile.serializer(), AccountsFile(accounts = state.value, activeId = active.value))
 
@@ -185,7 +187,15 @@ class FileAccountRepository(
             withContext(Dispatchers.IO) { secrets.delete(secretName(id)) }
             session?.let { s -> runCatching { ely.invalidate(s.accessToken, s.clientToken) } }
         }
-        if (acc.type == AccountType.Microsoft) withContext(Dispatchers.IO) { secrets.delete(msSecretName(id)) }
+        if (acc.type == AccountType.Microsoft) {
+            microsoftMutex.withLock {
+                withContext(Dispatchers.IO) { secrets.delete(msSecretName(id)) }
+                removeAccount(id)
+            }
+        } else removeAccount(id)
+    }
+
+    private suspend fun removeAccount(id: String) {
         mutex.withLock {
             state.update { list -> list.filterNot { it.id == id } }
             if (active.value == id) active.value = state.value.firstOrNull()?.id
@@ -240,30 +250,52 @@ class FileAccountRepository(
         } catch (e: Exception) {
             return AuthResult.Failure(e.message ?: e::class.simpleName.orEmpty(), MicrosoftParsing.reason(e))
         }
-        val account = mutex.withLock {
-            // Повторный вход в тот же аккаунт обновляет запись.
-            val existing = state.value.firstOrNull { it.type == AccountType.Microsoft && it.uuid == session.uuid }
-            val acc = (existing ?: Account(UUID.randomUUID().toString(), AccountType.Microsoft, session.name, session.uuid, addedAt = System.currentTimeMillis()))
-                .withMicrosoft(session)
-            writeMicrosoft(acc.id, session)
-            change { list -> if (existing != null) list.map { if (it.id == acc.id) acc else it } else list + acc }
-            if (active.value == null) active.value = acc.id
-            acc
+        return try {
+            val account = microsoftMutex.withLock {
+                mutex.withLock {
+                    val existing = state.value.firstOrNull { it.type == AccountType.Microsoft && it.uuid == session.uuid }
+                    val acc = (existing ?: Account(UUID.randomUUID().toString(), AccountType.Microsoft, session.name, session.uuid, addedAt = now()))
+                        .withMicrosoft(session)
+                    val accounts = if (existing != null) state.value.map { if (it.id == acc.id) acc else it } else state.value + acc
+                    val selected = active.value ?: acc.id
+                    withContext(Dispatchers.IO + NonCancellable) {
+                        writeMicrosoft(acc.id, session)
+                        try {
+                            file.writeJson(AccountsFile.serializer(), AccountsFile(accounts = accounts, activeId = selected))
+                        } catch (e: IOException) {
+                            if (existing == null) runCatching { secrets.delete(msSecretName(acc.id)) }
+                            throw e
+                        }
+                        state.value = accounts
+                        active.value = selected
+                    }
+                    acc
+                }
+            }
+            AuthResult.Success(account)
+        } catch (e: IOException) {
+            AuthResult.Failure(e.message.orEmpty())
         }
-        return AuthResult.Success(account)
     }
 
     /**
      * Сессия Minecraft живёт около суток: заранее обновляется по токену Microsoft.
      * false и пометка «нужен вход», если Microsoft отклонил токен; при ошибке сети сессия остаётся как есть.
      */
-    private suspend fun refreshMicrosoft(acc: Account): Boolean {
-        val current = readMicrosoft(acc.id) ?: run { markReauth(acc.id, true); return false }
-        if (current.expiresAt - now() > MS_REFRESH_MARGIN_MS) return true
-        val client = microsoft ?: return true
-        return try {
-            val fresh = client.refresh(current.refreshToken)
-            writeMicrosoft(acc.id, fresh)
+    private suspend fun refreshMicrosoft(acc: Account): Boolean = microsoftMutex.withLock {
+        if (state.value.none { it.id == acc.id }) return@withLock false
+        val current = readMicrosoft(acc.id) ?: run { markReauth(acc.id, true); return@withLock false }
+        if (current.expiresAt - now() > MS_REFRESH_MARGIN_MS) return@withLock true
+        val client = microsoft ?: run {
+            if (current.expiresAt <= now()) throw IOException("Вход через Microsoft не настроен в этой сборке")
+            return@withLock true
+        }
+        try {
+            val fresh = client.refresh(current.refreshToken) { rotated ->
+                withContext(NonCancellable) { writeMicrosoft(acc.id, current.copy(refreshToken = rotated)) }
+            }
+            if (fresh.uuid != acc.uuid) throw IOException("Microsoft вернул другой профиль Minecraft")
+            withContext(NonCancellable) { writeMicrosoft(acc.id, fresh) }
             mutex.withLock { change { list -> list.map { if (it.id == acc.id) it.withMicrosoft(fresh) else it } } }
             true
         } catch (e: MicrosoftAuthException.InvalidGrant) {
@@ -273,7 +305,8 @@ class FileAccountRepository(
             throw e
         } catch (e: SecretStoreUnavailableException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: IOException) {
+            if (now() >= current.expiresAt) throw e
             true
         }
     }

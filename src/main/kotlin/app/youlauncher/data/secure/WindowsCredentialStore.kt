@@ -1,15 +1,23 @@
 package app.youlauncher.data.secure
 
 import app.youlauncher.core.secure.SecretStore
+import app.youlauncher.core.writeTextAtomic
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import com.sun.jna.WString
 import com.sun.jna.platform.win32.WinBase
+import com.sun.jna.platform.win32.Crypt32Util
+import com.sun.jna.platform.win32.WinCrypt
 import com.sun.jna.ptr.PointerByReference
 import com.sun.jna.win32.StdCallLibrary
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.HexFormat
 
 /** CREDENTIALW из wincred.h. */
 @Structure.FieldOrder(
@@ -49,11 +57,23 @@ private interface CredApi : StdCallLibrary {
 class WindowsCredentialStore(
     private val prefix: String = "YouLauncher:",
     private val legacyPrefix: String? = app.youlauncher.core.LegacyNames.NAME + ":",
+    private val microsoftDirectory: Path? = null,
 ) : SecretStore {
     private val api: CredApi by lazy { Native.load("Advapi32", CredApi::class.java) }
 
-    /** Запись под прежним именем переносится под новое при первом чтении. */
+    // Combined Minecraft and Microsoft tokens can exceed Credential Manager's generic blob limit.
     override fun read(name: String): String? {
+        microsoftFile(name)?.let { path ->
+            if (Files.exists(path)) return protect {
+                val plaintext = Crypt32Util.cryptUnprotectData(
+                    Base64.getDecoder().decode(Files.readString(path)), WinCrypt.CRYPTPROTECT_UI_FORBIDDEN,
+                )
+                try { plaintext.toString(Charsets.UTF_8) } finally { plaintext.fill(0) }
+            }
+            val previous = readTarget(prefix + name) ?: legacyPrefix?.let { readTarget(it + name) } ?: return null
+            write(name, previous)
+            return previous
+        }
         readTarget(prefix + name)?.let { return it }
         val legacy = legacyPrefix ?: return null
         val old = readTarget(legacy + name) ?: return null
@@ -79,22 +99,61 @@ class WindowsCredentialStore(
     }
 
     override fun write(name: String, secret: String) {
-        val bytes = secret.toByteArray(Charsets.UTF_16LE)
-        val blob = Memory(maxOf(1, bytes.size).toLong()).apply { if (bytes.isNotEmpty()) write(0, bytes, 0, bytes.size) }
-        val cred = CredentialW().apply {
-            Type = CRED_TYPE_GENERIC
-            TargetName = WString(prefix + name)
-            UserName = WString("YouLauncher")
-            CredentialBlobSize = bytes.size
-            CredentialBlob = blob
-            Persist = CRED_PERSIST_LOCAL_MACHINE
+        microsoftFile(name)?.let { path ->
+            protect {
+                val plaintext = secret.toByteArray(Charsets.UTF_8)
+                try {
+                    val encrypted = Crypt32Util.cryptProtectData(plaintext, WinCrypt.CRYPTPROTECT_UI_FORBIDDEN)
+                    path.writeTextAtomic(Base64.getEncoder().encodeToString(encrypted))
+                } finally {
+                    plaintext.fill(0)
+                }
+            }
+            runCatching { deleteTarget(prefix + name) }
+            legacyPrefix?.let { runCatching { deleteTarget(it + name) } }
+            return
         }
-        if (!api.CredWriteW(cred, 0)) throw IOException("Не удалось сохранить учётные данные Windows (код ${Native.getLastError()})")
+        val bytes = secret.toByteArray(Charsets.UTF_16LE)
+        Memory(maxOf(1, bytes.size).toLong()).use { blob ->
+            try {
+                if (bytes.isNotEmpty()) blob.write(0, bytes, 0, bytes.size)
+                val cred = CredentialW().apply {
+                    Type = CRED_TYPE_GENERIC
+                    TargetName = WString(prefix + name)
+                    UserName = WString("YouLauncher")
+                    CredentialBlobSize = bytes.size
+                    CredentialBlob = blob
+                    Persist = CRED_PERSIST_LOCAL_MACHINE
+                }
+                if (!api.CredWriteW(cred, 0)) throw IOException("Не удалось сохранить учётные данные Windows (код ${Native.getLastError()})")
+            } finally {
+                blob.clear()
+                bytes.fill(0)
+            }
+        }
     }
 
     override fun delete(name: String) {
         deleteTarget(prefix + name)
+        microsoftFile(name)?.let { path ->
+            legacyPrefix?.let { deleteTarget(it + name) }
+            Files.deleteIfExists(path)
+            return
+        }
         legacyPrefix?.let { runCatching { deleteTarget(it + name) } }
+    }
+
+    private fun microsoftFile(name: String): Path? {
+        val directory = microsoftDirectory ?: return null
+        if (!name.startsWith("ms-session:")) return null
+        val hash = MessageDigest.getInstance("SHA-256").digest((prefix + name).toByteArray(Charsets.UTF_8))
+        return directory.resolve(HexFormat.of().formatHex(hash) + ".dpapi")
+    }
+
+    private inline fun <T> protect(action: () -> T): T = try {
+        action()
+    } catch (e: RuntimeException) {
+        throw IOException("Не удалось использовать защищённое хранилище Microsoft в Windows", e)
     }
 
     private fun deleteTarget(target: String) {

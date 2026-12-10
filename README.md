@@ -19,18 +19,18 @@ Minecraft: Java Edition launcher for Windows and Linux, built with Kotlin and Co
 ## Download · Скачать
 
 <div align="center">
-<a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/windows-light.svg"><img src="docs/readme/windows-dark.svg" alt="Download Windows installer" width="32%"></picture></a>
-<a href="../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/ubuntu-light.svg"><img src="docs/readme/ubuntu-dark.svg" alt="Download Ubuntu package" width="32%"></picture></a>
-<a href="../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/arch-light.svg"><img src="docs/readme/arch-dark.svg" alt="Download Arch Linux package" width="32%"></picture></a>
+<a href="../../releases/download/v1.3.2/YouLauncher-1.3.2-Setup.exe"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/windows-light.svg"><img src="docs/readme/windows-dark.svg" alt="Download Windows installer" width="32%"></picture></a>
+<a href="../../releases/download/v1.3.2/YouLauncher-1.3.2-linux-amd64.deb"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/ubuntu-light.svg"><img src="docs/readme/ubuntu-dark.svg" alt="Download Ubuntu package" width="32%"></picture></a>
+<a href="../../releases/download/v1.3.2/youlauncher-1.3.2-1-x86_64.pkg.tar.zst"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/arch-light.svg"><img src="docs/readme/arch-dark.svg" alt="Download Arch Linux package" width="32%"></picture></a>
 </div>
 
 | Platform · Платформа | Packages · Пакеты |
 | :--- | :--- |
-| Windows 10 / 11 | [Installer (.exe)](../../releases/download/v1.3.1/YouLauncher-1.3.1-Setup.exe) · [Portable ZIP](../../releases/download/v1.3.1/YouLauncher-1.3.1-windows.zip) |
-| Ubuntu 24.04 (amd64) | [DEB](../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb) · [SHA-256](../../releases/download/v1.3.1/YouLauncher-1.3.1-linux-amd64.deb.sha256) |
-| Arch Linux (x86-64) | [Package](../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst) · [SHA-256](../../releases/download/v1.3.1/youlauncher-1.3.1-1-x86_64.pkg.tar.zst.sha256) |
+| Windows 10 / 11 | [Installer (.exe)](../../releases/download/v1.3.2/YouLauncher-1.3.2-Setup.exe) · [Portable ZIP](../../releases/download/v1.3.2/YouLauncher-1.3.2-windows.zip) |
+| Ubuntu 24.04 (amd64) | [DEB](../../releases/download/v1.3.2/YouLauncher-1.3.2-linux-amd64.deb) · [SHA-256](../../releases/download/v1.3.2/YouLauncher-1.3.2-linux-amd64.deb.sha256) |
+| Arch Linux (x86-64) | [Package](../../releases/download/v1.3.2/youlauncher-1.3.2-1-x86_64.pkg.tar.zst) · [SHA-256](../../releases/download/v1.3.2/youlauncher-1.3.2-1-x86_64.pkg.tar.zst.sha256) |
 
-[Latest release · Последний релиз](../../releases/latest) · [Installation and compatibility · Установка и совместимость](README-details.md#youlauncher-on-linux)
+[1.3.2 Stability Update](../../releases/tag/v1.3.2) · [Installation and compatibility · Установка и совместимость](README-details.md#youlauncher-on-linux)
 
 ## Interface · Интерфейс
 
