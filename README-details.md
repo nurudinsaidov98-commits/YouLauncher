@@ -512,8 +512,8 @@ gradlew.bat packageMsi   :: установщик MSI
 
 <div align="center">
 
-Made by **Eroun97** together with **Claude** (Anthropic) and **Codex** (OpenAI).<br>
-Создан **Eroun97** вместе с **Claude** (Anthropic) и **Codex** (OpenAI).
+Made by **[Eroun97](https://github.com/nurudinsaidov98-commits)** together with **[Claude](https://github.com/claude)** (Anthropic) and **[Codex](https://github.com/codex)** (OpenAI).<br>
+Создан **[Eroun97](https://github.com/nurudinsaidov98-commits)** вместе с **[Claude](https://github.com/claude)** (Anthropic) и **[Codex](https://github.com/codex)** (OpenAI).
 
 </div>
 
