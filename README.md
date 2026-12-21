@@ -152,7 +152,8 @@ Vanilla 26.3 и Fabric 1.21.1 с Sodium проверены на обоих ди�
 
 <div align="center">
 
-Made by **Eroun97** together with **Claude** (Anthropic).
+Made by **Eroun97** together with **Claude** (Anthropic) and **Codex** (OpenAI).<br>
+Создан **Eroun97** вместе с **Claude** (Anthropic) и **Codex** (OpenAI).
 
 [MIT License](LICENSE) · [Third-party notices](NOTICE)
 
